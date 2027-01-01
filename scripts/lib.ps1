@@ -1,4 +1,6 @@
 ﻿# Gemeinsame Funktionen. Läuft mit Windows PowerShell 5.1, ohne Admin-Rechte.
+# Aus PowerShell 7 heraus gestartet, zeigt der Modulpfad auf dessen Module. Windows PowerShell fände dann eigene Befehle nicht.
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = (@("$PSHOME\Modules") + @("$env:PSModulePath" -split ';' | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\(7|Modules)' -and $_ -ne "$PSHOME\Modules" })) -join ';' }
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $script:AppDir = Split-Path -Parent $PSScriptRoot
