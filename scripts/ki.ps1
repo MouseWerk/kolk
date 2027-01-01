@@ -55,7 +55,7 @@ try {
             Stop-AgentWindow $Root; Stop-Server $Root; Set-Location $env:TEMP
             if (-not $OhneVerknuepfungen) {
                 $m = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lokale KI'; if (Test-Path $m) { Remove-Item -LiteralPath $m -Recurse }
-                foreach ($n in 'KI Chat', 'KI Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
+                foreach ($n in 'Lokale KI', 'KI Chat', 'KI Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
             }
             Remove-Item -LiteralPath $Root -Recurse -Force; Write-Host 'Entfernt.'
         }

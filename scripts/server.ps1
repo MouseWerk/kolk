@@ -121,6 +121,10 @@ function Stop-Server([string]$Root) {
     foreach ($f in 'stop', 'server.json') { $f = Join-Path $Root "state\$f"; if (Test-Path $f) { Remove-Item $f } }
 }
 function Measure-Speed([int]$Port) {
-    $r = Invoke-Local $Port '/v1/chat/completions' @{ model = 'ki'; max_tokens = 300; messages = @(@{ role = 'user'; content = 'Schreibe eine Python-Klasse LRUCache mit get und put und erkläre sie danach in zwei Sätzen auf Deutsch.' }) }
-    [math]::Round([double]$r.timings.predicted_per_second, 1)
+    # Erst ein kurzer Probelauf. Nur wenn der PC schnell genug ist, folgt die genauere Messung.
+    foreach ($n in 30, 300) {
+        $r = Invoke-Local $Port '/v1/chat/completions' @{ model = 'ki'; max_tokens = $n; messages = @(@{ role = 'user'; content = 'Schreibe eine Python-Klasse LRUCache mit get und put und erkläre sie danach in zwei Sätzen auf Deutsch.' }) }
+        $v = [math]::Round([double]$r.timings.predicted_per_second, 1); if ($v -lt 10) { break }
+    }
+    return $v
 }

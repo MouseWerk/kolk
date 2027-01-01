@@ -4,8 +4,8 @@ $ProgressPreference = 'SilentlyContinue'
 $script:AppDir = Split-Path -Parent $PSScriptRoot
 if (-not $global:KI) { $global:KI = [hashtable]::Synchronized(@{ Text = ''; Pct = -1; Console = $true; Last = ''; Cancel = $false }) }
 
-function Report([string]$Text, [double]$Pct = -1) {
-    $global:KI.Text = $Text; $global:KI.Pct = $Pct
+function Report([string]$Text, [double]$Pct = -1, $Load = $null) {
+    $global:KI.Text = $Text; $global:KI.Pct = $Pct; $global:KI.Load = $Load
     if ($global:KI.Cancel) { throw 'Vom Benutzer abgebrochen.' }
     if ($global:KI.Console) {
         if ($Pct -ge 0) { Write-Host ("`r  {0,3:N0} %  {1}" -f $Pct, $Text).PadRight(100) -NoNewline; $global:KI.Last = 'p' }
@@ -211,7 +211,7 @@ function Invoke-Download([string]$Url, [string]$Dest, [long]$Size, [string]$Labe
                     $b = (New-Object IO.FileInfo $Dest).Length
                     $mbs = ($b - $b0) / 1MB / [math]::Max(0.5, ((Get-Date) - $t0).TotalSeconds)
                     $pct = if ($Size) { 100 * $b / $Size } else { 0 }
-                    Report ("{0}: {1:N1} von {2:N1} GB, {3:N1} MB/s" -f $Label, ($b / 1e9), ($Size / 1e9), $mbs) $pct
+                    Report ("{0}: {1:N1} von {2:N1} GB, {3:N1} MB/s" -f $Label, ($b / 1e9), ($Size / 1e9), $mbs) $pct $(if ($Size) { @{ Name = $Label; Done = $b; Size = $Size; Speed = $mbs } })
                 }
             }
         } finally { if (-not $p.HasExited) { $p.Kill() } }

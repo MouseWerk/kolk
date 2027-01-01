@@ -28,15 +28,14 @@ function New-Shortcuts([string]$Root) {
     $sh = New-Object -ComObject WScript.Shell
     $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lokale KI'; $null = New-Item -ItemType Directory -Force $menu
     $desk = [Environment]::GetFolderPath('Desktop')
-    $items = @(@('KI Chat', 'KI Chat.cmd', 'shell32.dll,13'), @('KI Code', 'KI Code.cmd', 'shell32.dll,2'), @('KI Verwaltung', 'KI Verwaltung.cmd', 'shell32.dll,21'))
+    $items = @(@('KI Chat', 'KI Chat.cmd', 'shell32.dll,13'), @('KI Code', 'KI Code.cmd', 'shell32.dll,2'), @('Lokale KI', 'Lokale KI.cmd', 'shell32.dll,15'))
     foreach ($i in $items) { foreach ($d in $menu, $desk) {
-            if ($d -eq $desk -and $i[0] -eq 'KI Verwaltung') { continue }
             $l = $sh.CreateShortcut((Join-Path $d "$($i[0]).lnk")); $l.TargetPath = Join-Path $Root $i[1]; $l.WorkingDirectory = $Root; $l.IconLocation = "$env:SystemRoot\System32\$($i[2])"; $l.WindowStyle = 7
             if ($i[0] -eq 'KI Code') { $l.WindowStyle = 1 }
             $l.Save() } }
 }
 function Write-Launchers([string]$Root) {
-    foreach ($x in @(@('KI Chat', 'chat'), @('KI Code', 'code'), @('KI Code im Terminal', 'terminal'), @('KI Verwaltung', 'verwaltung'), @('KI Stop', 'stop'), @('KI Update', 'update'), @('KI Deinstallieren', 'deinstallieren'))) {
+    foreach ($x in @(@('KI Chat', 'chat'), @('KI Code', 'code'), @('KI Code im Terminal', 'terminal'), @('Lokale KI', 'verwaltung'), @('KI Stop', 'stop'), @('KI Update', 'update'), @('KI Deinstallieren', 'deinstallieren'))) {
         $c = "@echo off`r`nsetlocal`r`nset /p V=<`"%~dp0app\aktuell.txt`"`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\%V%\scripts\ki.ps1`" $($x[1]) %*`r`n"
         [IO.File]::WriteAllText((Join-Path $Root "$($x[0]).cmd"), $c, [Text.Encoding]::ASCII)
     }
@@ -62,7 +61,7 @@ function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId 
     Stop-AgentWindow $Root; Stop-Server $Root
     $cache = Join-Path $Root 'cache'
 
-    $rt = $null; $why = @(); $load = ''; $ran = $false
+    $global:KI.Phase = 1; $rt = $null; $why = @(); $load = ''; $ran = $false
     foreach ($name in (Get-RuntimeOrder $hw)) {
         $r = $m.runtimes.$name; $dir = Join-Path $Root "runtime\$($r.dir)"
         try { Install-Unpacked $dir 'llama-server.exe' @($r.files) $cache (Join-Path $pkg 'runtime') $m $Online $r.title }
@@ -80,20 +79,20 @@ function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId 
         $a = $m.agent.$v; $dir = Join-Path $Root "agent\$($a.dir)"
         try { Install-Unpacked $dir 'opencode.exe' @($a) $cache (Join-Path $pkg 'runtime') $m $Online $m.agent.title } catch { if ($global:KI.Cancel) { throw }; $load = $_.Exception.Message; $why += "$v`: $load"; continue }
         $ran = $true
-        $t = Test-Exe (Join-Path $dir 'opencode.exe') '--version'; if ($t.ok) { $agentDir = $a.dir; break }; $why += "OpenCode ${v}: $($t.out.Trim())"
+        Set-AgentEnv $Root; $t = Test-Exe (Join-Path $dir 'opencode.exe') '--version'; if ($t.ok) { $agentDir = $a.dir; break }; $why += "OpenCode ${v}: $($t.out.Trim())"
     }
     if (-not $agentDir -and -not $ran) { throw "Der Coding-Agent ließ sich nicht laden.`n$load" }
     if (-not $agentDir) { throw "Der Coding-Agent ließ sich nicht starten.`n$($why -join "`n")" }
 
-    $prof = Resolve-Profile $prof @((Join-Path $Root 'models'), (Join-Path $pkg 'models')) $m $Online
+    $global:KI.Phase = 2; $prof = Resolve-Profile $prof @((Join-Path $Root 'models'), (Join-Path $pkg 'models')) $m $Online
     foreach ($f in @($prof.files) + @($prof.draft)) { if ($f) { $null = Get-Asset $f (Join-Path $Root 'models') (Join-Path $pkg 'models') $m $Online } }
 
-    Report 'Programmdateien werden eingerichtet'
+    $global:KI.Phase = 3; Report 'Programmdateien werden eingerichtet'
     $ver = $m.version; $app = Join-Path $Root "app\$ver"; $cur = Join-Path $Root 'app\aktuell.txt'
     $prev = if (Test-Path $cur) { [IO.File]::ReadAllText($cur).Trim() } else { '' }
     if ([IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -ne $app) {
         $null = New-Item -ItemType Directory -Force (Join-Path $app 'scripts')
-        Copy-Item (Join-Path $SourceDir 'manifest.json') $app -Force; Copy-Item (Join-Path $SourceDir 'scripts\*') (Join-Path $app 'scripts') -Force
+        Copy-Item (Join-Path $SourceDir 'manifest.json') $app -Force; Copy-Item (Join-Path $SourceDir 'scripts\*') (Join-Path $app 'scripts') -Force; Copy-Item (Join-Path $SourceDir 'opencode') $app -Recurse -Force
         Get-ChildItem $app -Recurse -File | Unblock-File
     }
     $backup = if (Test-Path "$app\install.json") { [IO.File]::ReadAllText("$app\install.json") } else { $null }

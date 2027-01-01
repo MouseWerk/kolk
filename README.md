@@ -4,9 +4,11 @@ Chat und Coding-Agent, die nur auf deinem Windows-PC laufen: ohne Cloud, ohne Ad
 
 - **KI Chat**: Chatfenster im Browser, läuft über deinen eigenen PC.
 - **KI Code**: Coding-Agent ähnlich wie Claude Code ([OpenCode](https://github.com/anomalyco/opencode), Open Source) in einem eigenen Fenster. Arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor Änderungen und Befehlen fragt er. Wer lieber im Terminal arbeitet, nimmt **KI Code im Terminal** aus dem Startmenü.
-- **KI Verwaltung**: Updates, Modell wechseln, neu anpassen, Speicher freigeben.
+- **Lokale KI**: Startseite für alles, dazu Updates, Modell wechseln, neu anpassen, Speicher freigeben.
 
 ![Einrichtungsassistent](docs/assistent.png)
+
+![Startseite](docs/start.png)
 
 ![KI Code](docs/ki-code.png)
 
@@ -51,9 +53,18 @@ NVIDIA läuft über CUDA, AMD und Intel über Vulkan. Klappt das nicht, rechnet 
 
 Passt auch die kleinste Einstellung nicht, sagt dir eine Meldung, was zu tun ist.
 
+## OpenCode ist fertig eingerichtet
+
+Fenster und Terminal nutzen dieselben Einstellungen. Sie gelten nur für Lokale KI, ein anderes OpenCode auf dem PC bleibt unberührt.
+
+- Nur das lokale Modell, mit der echten Kontextgröße dieses PCs. Lange Antwortzeiten brechen nicht ab, auch ohne Grafikkarte.
+- Nichts läuft nebenbei, was das Modell bremst: keine automatischen Titel, keine Zusammenfassung im Hintergrund. Helfer-Agenten gibt es erst ab 65.536 Token Kontext.
+- Dunkelblaues Aussehen. Im Fenster änderst du es in den Einstellungen, im Terminal mit `/themes`.
+- Deutsche Befehle: `/pruefen` (Änderungen auf Fehler prüfen), `/testen`, `/erklaeren` und `/commit`.
+
 ## Updates
 
-**KI Verwaltung > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: neues Offline-Paket bauen und `Installieren.cmd` erneut starten.
+**Lokale KI > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: neues Offline-Paket bauen und `Installieren.cmd` erneut starten.
 
 Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und OpenCode und nach neuen Modellen. Sie legt einen Branch und ein Issue an. Freigegeben wird von Hand: testen, mergen, Tag `v<Version>` setzen.
 

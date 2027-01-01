@@ -14,7 +14,7 @@ try {
     $pick = @(if ($Modelle -eq 'alle') { $m.profiles } else { $Modelle -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { $x = $_; if ($x -match '^\d+$') { $m.profiles[[int]$x - 1] } else { $m.profiles | Where-Object { $_.id -eq $x } } } })
     if (-not $pick.Count) { throw 'Kein gültiges Modell gewählt.' }
     $null = New-Item -ItemType Directory -Force "$Ziel\payload\runtime", "$Ziel\payload\models"
-    if ($Ziel.TrimEnd('\') -ne $AppDir) { foreach ($f in 'scripts', 'manifest.json', 'Installieren.cmd', 'README.md', 'LIZENZEN.md') { Copy-Item (Join-Path $AppDir $f) $Ziel -Recurse -Force } }
+    if ($Ziel.TrimEnd('\') -ne $AppDir) { foreach ($f in 'scripts', 'opencode', 'manifest.json', 'Installieren.cmd', 'README.md', 'LIZENZEN.md') { Copy-Item (Join-Path $AppDir $f) $Ziel -Recurse -Force } }
     $rt = @($m.runtimes.PSObject.Properties | ForEach-Object { $_.Value.files }) + @($m.msvc, $m.agent.standard, $m.agent.baseline)
     $root = [IO.Path]::GetPathRoot($Ziel); $fat = $root -notlike '\\*' -and (New-Object IO.DriveInfo $root).DriveFormat -eq 'FAT32'
     foreach ($f in $rt) { $null = Get-Asset $f "$Ziel\payload\runtime" (Join-Path $AppDir 'payload\runtime') $m }

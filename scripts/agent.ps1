@@ -6,9 +6,14 @@ function Write-AgentConfig([string]$Root, $State, $Profile) {
         model = 'lokal/ki'
         update = 'disable'
         websearch = $false
+        share = 'disabled'
+        automations = $false
+        warming = $false
+        experimental = @{ subagent_depth = 1 }
         providers = @{ lokal = [ordered]@{
                 name = 'Lokale KI'; package = '@opencode/ai/providers/openai-compatible'
-                settings = @{ baseURL = "http://127.0.0.1:$($State.port)/v1"; apiKey = 'lokal' }
+                # Ohne Grafikkarte kann das Einlesen großer Dateien lange dauern. Zu kurze Grenzen würden die Anfrage doppelt stellen.
+                settings = @{ baseURL = "http://127.0.0.1:$($State.port)/v1"; apiKey = 'lokal'; headerTimeout = 3600000; chunkTimeout = 3600000 }
                 models = @{ ki = [ordered]@{
                         name = $Profile.title; modelID = 'ki'
                         capabilities = @{ tools = $true; input = @('text'); output = @('text') }
@@ -25,12 +30,21 @@ function Write-AgentConfig([string]$Root, $State, $Profile) {
         compaction = @{ auto = $true; background = $false; keep = @{ tokens = [int][math]::Min(15000, $ctx / 8) }; buffer = '20%' }
         tool_output = @{ max_lines = 1500; max_bytes = [int][math]::Min(51200, $ctx * 0.6) }
     }
+    # Helfer-Agenten brauchen ein eigenes Gedächtnis. Bei wenig Platz bremsen sie nur.
+    if ($ctx -lt 65536) { $cfg.permissions += @{ action = 'subagent'; resource = '*'; effect = 'deny' } }
     if ($Profile.efforts) {
         $cfg.providers.lokal.models.ki.variants = @($Profile.efforts | ForEach-Object { @{ id = $_; body = @{ reasoning_effort = $_ } } })
         $cfg.agents.compaction = @{ model = 'lokal/ki#low' }
     }
     $dir = Join-Path $Root 'agent-daten\config\opencode'; $null = New-Item -ItemType Directory -Force $dir
     Write-Json (Join-Path $dir 'opencode.json') $cfg
+    # Farbschema und Befehle kommen mit. Eine eigene cli.json bleibt unangetastet.
+    $src = Join-Path (Split-Path $PSScriptRoot) 'opencode'
+    foreach ($sub in 'themes', 'commands') {
+        $to = Join-Path $dir $sub; $null = New-Item -ItemType Directory -Force $to
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $src $sub) -File) { Copy-Item -LiteralPath $f.FullName -Destination $to -Force }
+    }
+    $cli = Join-Path $dir 'cli.json'; if (-not (Test-Path $cli)) { Copy-Item -LiteralPath (Join-Path $src 'cli.json') -Destination $cli }
     $md = Join-Path $dir 'AGENTS.md'
     if (-not (Test-Path $md)) { Write-Text $md "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.`nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.`nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.`n" }
 }
@@ -92,6 +106,9 @@ function Start-AgentWindow([string]$Root, [string]$AppDir, [string]$Folder, [boo
     $url = "http://127.0.0.1:$($w.port)/#token=$($w.password)"; $exe = Find-AppBrowser
     if (-not $exe) { Start-Process $url; return }
     $data = Join-Path $Root 'agent-daten\fenster'
+    # Neues Browserprofil: das dunkelblaue Thema ist schon gewählt. In den Einstellungen lässt es sich ändern.
+    $ls = Join-Path $data 'Default\Local Storage\leveldb'; $seed = Join-Path $AppDir 'opencode\fenster'
+    if (-not (Test-Path -LiteralPath $ls) -and (Test-Path -LiteralPath $seed)) { $null = New-Item -ItemType Directory -Force $ls; Get-ChildItem -LiteralPath $seed -File | Copy-Item -Destination $ls }
     $e = Start-Process $exe -ArgumentList "--app=`"$url`"", "--user-data-dir=`"$data`"", '--no-first-run', '--no-default-browser-check', '--disable-background-mode', '--window-size=1280,860' -PassThru
     # Ein unsichtbarer Wächter beendet den Dienst, sobald das Fenster zu ist.
     Start-Process (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $AppDir 'scripts\ki.ps1')`"", 'waechter', '-Root', "`"$Root`"", '-Fenster', $e.Id, '-Dienst', $w.pid
