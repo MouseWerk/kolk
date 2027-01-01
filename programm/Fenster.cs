@@ -84,7 +84,7 @@ namespace Kolk {
             c.NavigationStarting += (s, e) => { if (!e.Uri.StartsWith(host) && !e.Uri.StartsWith("blob:") && e.Uri != "about:blank") { e.Cancel = true; if (e.Uri.StartsWith("http")) Win.Open(e.Uri); } };
             c.NewWindowRequested += (s, e) => { e.Handled = true; if (e.Uri.StartsWith(host)) c.Navigate(e.Uri); else if (e.Uri.StartsWith("http")) Win.Open(e.Uri); };
             // code.js und chat.js bringen Kolk-Farben, deutsche Texte und den Kolk-Schriftzug mit.
-            using (var j = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(Service != 0 ? "code.js" : "chat.js"))) await c.AddScriptToExecuteOnDocumentCreatedAsync(j.ReadToEnd());
+            foreach (string n in Service != 0 ? new[] { "code.js" } : new[] { "opencode/office/office.js", "chat.js" }) using (var j = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(n))) await c.AddScriptToExecuteOnDocumentCreatedAsync(j.ReadToEnd());
             c.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark; c.WebMessageReceived += (s, e) => { try { if (e.Source.StartsWith(host)) Message?.Invoke(J.Parse(e.WebMessageAsJson)); } catch { } }; c.SourceChanged += (s, e) => Moved?.Invoke(); c.Navigate(Url(first ?? path)); View.Focus();
         }
         public static bool Available() { try { return !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); } catch { return false; } }

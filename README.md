@@ -21,6 +21,20 @@
 
 Kolk ist ein normales Windows-Programm in einer einzigen Datei. Es braucht keine PowerShell-Skripte.
 
+## Word, Excel, PowerPoint und PDF
+
+Office muss dafür nicht installiert sein, und keine Datei verlässt den PC.
+
+| | Chat | Kolk Code |
+|---|---|---|
+| Lesen | Datei ins Fenster ziehen oder mit Strg+V einfügen: .docx, .xlsx, .pptx, .odt, .ods, .odp, .pdf | dieselben Formate direkt im Projektordner |
+| Erstellen | **Speichern als …** unter jeder Antwort: Word, Excel oder PowerPoint | „Erstelle eine Präsentation über …“ |
+| Ändern | | „Ersetze in angebot.docx 2026 durch 2027“, „Trage im Blatt Kosten die Miete ein“ |
+
+Beim Ändern bleiben Gestaltung, Bilder, Kopfzeilen und Formeln erhalten. Kolk Code fragt vorher und legt die alte Fassung unter `agent-daten\office-sicherung` im Kolk-Ordner ab. Übliche Excel-Formeln rechnet Kolk selbst aus, alle anderen rechnet Excel beim Öffnen.
+
+Grenzen: PDF nur lesen, eingescannte Seiten ohne Text gar nicht. Die alten Formate .doc, .xls und .ppt zuerst in Office neu speichern. Diagramme in Excel bleiben erhalten, neue legt Kolk nicht an.
+
 ## Installieren
 
 1. **[Kolk-Setup.exe herunterladen](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup.exe)** und doppelklicken.

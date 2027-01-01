@@ -10,3 +10,4 @@ jobs:
       - run: python tools/bauen.py --tests
       - run: fertig/Kolk-Test.exe
       - run: python tests/proxy.py
+      - run: node tests/office.mjs

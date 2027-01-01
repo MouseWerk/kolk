@@ -1,11 +1,15 @@
 // Passt die Chat-Oberfläche von llama.cpp an: Farben von Kolk und die wichtigsten Texte auf Deutsch.
 (() => {
-  const css = `:root,.dark{--background:#001626;--card:#00243c;--popover:#00243c;--muted:#00304f;--secondary:#00304f;--accent:#00406e;--sidebar:#001d33;--sidebar-accent:#00304f;--border:#0d4166;--input:#0d4166;--primary:#9ad3fa;--primary-foreground:#001626;--ring:#1b75bb;--muted-foreground:#a9c4d8}
-    aside[class*="--sidebar-reveal"]{display:none!important}[data-slot="input-area"]{background:#0b2a42!important}[role="dialog"]{background:#00243c!important}body{background:#001626}.cm-placeholder{font-size:0}.cm-placeholder::after{content:"Nachricht schreiben …";font-size:1rem;color:#a9c4d8}`;
-  const texts = { 'Hello there': 'Womit kann ich helfen?', 'Type a message or upload files to get started': 'Alles bleibt auf diesem PC. Dateien kannst du einfach ins Fenster ziehen.', 'New chat': 'Neuer Chat', 'Search': 'Suchen', 'Settings': 'Einstellungen', 'Recent conversations': 'Letzte Unterhaltungen', 'ki': 'Kolk', 'Theme': 'Farben', 'Send message on Enter': 'Mit Enter senden', 'When off, Enter adds a new line and Ctrl/Cmd + Enter sends.': 'Ausgeschaltet macht Enter eine neue Zeile, gesendet wird mit Strg + Enter.', 'Show statistics': 'Tempo anzeigen', 'Speed and token counts under each reply.': 'Token und Tempo unter jeder Antwort.', 'System message': 'Anweisung an die KI', 'Tells the model how to respond.': 'Sagt der KI, wie sie antworten soll.', 'Show advanced settings': 'Erweiterte Einstellungen' };
+  // Die Oberfläche leitet alle Flächen aus einer Reihe von Grautönen ab. Hier wird die ganze Reihe blau, sonst bleiben schwarze Ränder stehen.
+  const css = `:root,.dark{--neutral-50:oklch(97% 0.008 245);--neutral-100:oklch(94% 0.012 245);--neutral-150:oklch(91% 0.016 245);--neutral-200:oklch(88% 0.05 245);--neutral-300:oklch(84% 0.03 245);--neutral-400:oklch(74% 0.045 245);--neutral-500:oklch(60% 0.06 245);--neutral-600:oklch(47% 0.065 245);--neutral-700:oklch(39% 0.065 245);--neutral-750:oklch(32% 0.055 245);--neutral-800:oklch(28.5% 0.05 245);--neutral-900:oklch(23.5% 0.045 245);--neutral-925:oklch(18.5% 0.04 245);--neutral-950:oklch(16% 0.035 245);--green-450:#5ab4f5;--green-550:#2f8fd6;--green-650:#1b75bb;--line-default:#2b5f86;--line-field:#2b5f86;--brand-ink:#001d33}
+    html,body{background:var(--surface-page)!important}
+    aside[class*="--sidebar-reveal"]{display:none!important}.cm-placeholder{font-size:0}.cm-placeholder::after{content:"Nachricht schreiben …";font-size:1rem;color:#a9c4d8}
+    .kolk-save{font-size:13px;color:var(--fg-muted);padding:2px 8px;border-radius:6px;margin-left:4px;cursor:pointer}.kolk-save:hover{color:var(--fg-default);background:var(--neutral-800)}.kolk-menu{position:fixed;z-index:9999;background:var(--neutral-900);border:1px solid #2b5f86;border-radius:10px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px #0006}.kolk-menu button{padding:7px 18px 7px 12px;text-align:left;font-size:14px;border-radius:7px;cursor:pointer}.kolk-menu button:hover{background:var(--neutral-700)}`;
+  const texts = { 'Hello there': 'Womit kann ich helfen?', 'Type a message or upload files to get started': 'Alles bleibt auf diesem PC. Dateien kannst du einfach ins Fenster ziehen.', 'New chat': 'Neuer Chat', 'Search': 'Suchen', 'Settings': 'Einstellungen', 'Recent conversations': 'Letzte Unterhaltungen', 'ki': 'Kolk', 'Theme': 'Farben', 'Send message on Enter': 'Mit Enter senden', 'When off, Enter adds a new line and Ctrl/Cmd + Enter sends.': 'Ausgeschaltet macht Enter eine neue Zeile, gesendet wird mit Strg + Enter.', 'Show statistics': 'Tempo anzeigen', 'Speed and token counts under each reply.': 'Token und Tempo unter jeder Antwort.', 'System message': 'Anweisung an die KI', 'Tells the model how to respond.': 'Sagt der KI, wie sie antworten soll.', 'Show advanced settings': 'Erweiterte Einstellungen', 'Reasoning': 'Überlegungen', 'Reasoning...': 'Überlegt …', 'Copy': 'Kopieren', 'Edit': 'Bearbeiten', 'Regenerate': 'Neu antworten', 'Continue': 'Weiterschreiben', 'Fork conversation': 'Ab hier abzweigen', 'Fork': 'Abzweigen', 'Share': 'Teilen', 'Delete': 'Löschen', 'Cancel': 'Abbrechen', 'Save': 'Speichern', 'Processing...': 'Liest …', 'Generating...': 'Schreibt …', 'Images': 'Bilder', 'Files': 'Dateien', 'Text Files': 'Textdateien', 'PDF Files': 'PDF-Dateien', 'Add files': 'Dateien anhängen', 'System Message': 'Anweisung an die KI', 'Off': 'Aus', 'Low': 'Kurz', 'Medium': 'Mittel', 'High': 'Lang', 'Max': 'Maximal' };
   const fix = n => {
     if (n.nodeType !== 3) { n.childNodes.forEach(fix); return; }
     const t = texts[n.data.trim().replace(/\s+/g, ' ')];
+    const k = /^(\d[\d.,]*) tokens$/.exec(n.data.trim()); if (k) { n.data = k[1] + ' Token'; return; }
     if (t && !n.parentElement?.closest('.markdown-content,pre,code,textarea,.cm-editor')) n.data = t;
   };
   // Lange Chats: llama.cpp bricht ab, sobald der Verlauf nicht mehr in den Kontext passt. Deshalb fallen vorher die ältesten Nachrichten weg.
@@ -31,6 +35,50 @@
       try { const b = JSON.parse(o.body); if (await shorten(b)) { o = { ...o, body: JSON.stringify(b) }; note(); } } catch (e) { console.warn('Kürzen nicht möglich', e); }
     return send(url, o);
   };
+  // Word, Excel und PowerPoint: Kolk liest die Datei und hängt ihren Inhalt als Text an. PDF und Bilder kann die Oberfläche selbst.
+  const say = t => { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);max-width:80%;background:#00406e;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;z-index:9999'; document.body.append(d); setTimeout(() => d.remove(), 9000); };
+  const office = async files => {
+    const dt = new DataTransfer(); let max = 60000; try { const c = (await (await send('./props')).json()).default_generation_settings.n_ctx; max = Math.floor(c * 1.6); } catch {}
+    for (const f of files) {
+      if (!KolkOffice.kind(f.name)) { dt.items.add(f); continue; }
+      try {
+        let t = await KolkOffice.read(f.name, new Uint8Array(await f.arrayBuffer())); if (!t) t = '(Die Datei enthält keinen Text.)';
+        if (t.length > max) { const all = t.length; t = t.slice(0, max); t = t.slice(0, t.lastIndexOf('\n') + 1 || max) + `\n[UNVOLLSTÄNDIG: Hier stehen nur die ersten ${Math.round(max / all * 100)} % der Datei.]`; say(`„${f.name}“ ist zu lang für das Gedächtnis der KI. Sie sieht nur die ersten ${Math.round(max / all * 100)} %.`); }
+        dt.items.add(new File([`Inhalt der Datei „${f.name}“:\n\n${t}`], f.name + '.txt', { type: 'text/plain' }));
+      } catch (e) { say(`„${f.name}“: ${e.message}`); }
+    }
+    return dt;
+  };
+  const has = l => [...(l || [])].some(f => KolkOffice.kind(f.name));
+  addEventListener('change', async e => { const i = e.target; if (i.type !== 'file' || !e.isTrusted && i.kolk || !has(i.files)) return; e.stopImmediatePropagation(); const dt = await office([...i.files]); if (!dt.files.length) { i.value = ''; return; } i.kolk = 1; i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); i.kolk = 0; }, true);
+  for (const k of ['drop', 'paste']) addEventListener(k, async e => {
+    const d = e.dataTransfer || e.clipboardData; if (!has(d?.files)) return; e.preventDefault(); e.stopImmediatePropagation(); const at = e.target.closest?.('.cm-editor')?.parentElement ?? e.target, dt = await office([...d.files]);
+    // Ohne passende Dateien trotzdem ein Ende melden, sonst bleibt die Ablagefläche stehen.
+    if (k === 'drop') return at.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const i = [...document.querySelectorAll('input[type=file]')].pop(); if (i && dt.files.length) { i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); }
+  }, true);
+  // Antworten als Word-, Excel- oder PowerPoint-Datei speichern
+  const md = n => {
+    const line = x => [...x.childNodes].map(c => c.nodeType === 3 ? c.data : c.nodeType !== 1 || /^(BUTTON|SVG|STYLE)$/i.test(c.tagName) ? '' : c.matches('.katex') ? c.querySelector('annotation')?.textContent ?? '' : /^(STRONG|B)$/.test(c.tagName) ? `**${line(c).trim()}**` : /^(EM|I)$/.test(c.tagName) ? `*${line(c).trim()}*` : c.tagName === 'CODE' ? '`' + c.textContent + '`' : c.tagName === 'BR' ? ' ' : /^(UL|OL)$/.test(c.tagName) ? '' : line(c)).join('');
+    const list = (l, d) => [...l.children].flatMap((li, i) => ['  '.repeat(d) + (l.tagName === 'OL' ? `${i + 1}. ` : '- ') + line(li).replace(/\s+/g, ' ').trim(), ...[...li.children].filter(c => /^(UL|OL)$/.test(c.tagName)).flatMap(c => list(c, d + 1))]);
+    return [...n.children].flatMap(c => { const t = c.tagName; if (/^H[1-6]$/.test(t)) return ['#'.repeat(+t[1]) + ' ' + line(c).trim(), '']; if (/^(UL|OL)$/.test(t)) return [...list(c, 0), '']; if (t === 'P') return [line(c).replace(/\s+/g, ' ').trim(), '']; if (t === 'HR') return ['---', '']; if (t === 'BLOCKQUOTE') return ['> ' + line(c).replace(/\s+/g, ' ').trim(), '']; if (t === 'TABLE') { const r = [...c.rows].map(r => '| ' + [...r.cells].map(x => line(x).replace(/\s+/g, ' ').replace(/\|/g, '/').trim()).join(' | ') + ' |'); return [r[0], '|' + ' --- |'.repeat(c.rows[0].cells.length), ...r.slice(1), '']; } const pre = t === 'PRE' ? c : !c.querySelector('p,ul,ol,table,h1,h2,h3') && c.querySelector('pre'); if (pre) return ['```', pre.textContent.replace(/\n$/, ''), '```', '']; return /^(BUTTON|STYLE)$/.test(t) ? [] : md(c).split('\n'); }).join('\n');
+  };
+  const store = async (text, ext) => {
+    try {
+      if (ext === 'xlsx') { if (!/^\|/m.test(text)) return say('Für Excel braucht die Antwort eine Tabelle. Bitte die KI um eine Tabelle.'); text = text.split('\n').filter(l => /^(\||#)/.test(l) || !l.trim()).join('\n').replace(/(^|\n)#[^\n]*\n(?=\s*(#|$))/g, '$1'); }
+      const name = ((/^#+\s+(.+)$/m.exec(text)?.[1] ?? document.title.replace(/ - [^-]*$/, '')).replace(/[*`\\/:?"<>|]/g, '').trim().slice(0, 60) || 'Antwort') + '.' + ext;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await KolkOffice.create(name, text)])); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) { say(e.message); }
+  };
+  const saver = () => { for (const c of document.querySelectorAll('button[aria-label="Copy"]')) {
+    if (c.parentElement.querySelector('.kolk-save')) continue; let box = c; while (box && !box.querySelector('.markdown-content')) box = box.parentElement; if (!box || box.querySelectorAll('button[aria-label="Copy"]').length > 1 || !box.querySelector('button[aria-label="Regenerate"]')) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'kolk-save'; b.textContent = 'Speichern als …'; b.onclick = e => {
+      e.stopPropagation(); document.querySelector('.kolk-menu')?.remove(); const m = document.createElement('div'); m.className = 'kolk-menu'; const r = b.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style[r.top > 170 ? 'bottom' : 'top'] = (r.top > 170 ? innerHeight - r.top + 6 : r.bottom + 6) + 'px';
+      for (const [t, x] of [['Word', 'docx'], ['Excel', 'xlsx'], ['PowerPoint', 'pptx']]) { const i = document.createElement('button'); i.type = 'button'; i.textContent = t; i.onclick = () => store([...box.querySelectorAll('.markdown-content')].filter(n => !n.parentElement.closest('.markdown-content')).map(md).join('\n'), x); m.append(i); }
+      document.body.append(m); setTimeout(() => addEventListener('click', () => m.remove(), { once: true }));
+    }; c.parentElement.append(b);
+  } };
+  setInterval(saver, 700);
   const go = () => {
     const s = document.createElement('style'); s.textContent = css; document.head.append(s); fix(document.body);
     new MutationObserver(l => l.forEach(m => m.type === 'childList' ? m.addedNodes.forEach(fix) : fix(m.target))).observe(document.body, { childList: true, characterData: true, subtree: true });

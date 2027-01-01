@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
+import "../office/office.js";
 
 const config = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "opencode.json");
 
@@ -16,13 +18,94 @@ function lines(file, offset, max) {
   return Math.max(n, 1);
 }
 
+KolkOffice.codec.inflate = (u) => new Uint8Array(zlib.inflateRawSync(u));
+KolkOffice.codec.deflate = (u) => new Uint8Array(zlib.deflateRawSync(u));
+
+async function pdf(bytes) {
+  globalThis.DOMMatrix ??= class {}; globalThis.Path2D ??= class {}; globalThis.ImageData ??= class {};
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "office");
+  globalThis.pdfjsWorker ??= await import(path.join(dir, "pdf.worker.min.mjs"));
+  const { getDocument } = await import(path.join(dir, "pdf.min.mjs"));
+  const doc = await getDocument({ data: bytes, verbosity: 0, isEvalSupported: false, useSystemFonts: false }).promise, out = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    let text = "", y = null, end = 0;
+    for (const i of (await (await doc.getPage(n)).getTextContent()).items) {
+      if (i.str === undefined) continue;
+      const [, , , , x, at] = i.transform;
+      // Große Lücken in einer Zeile sind meist Tabellenspalten.
+      if (y !== null && Math.abs(at - y) > 2 && !text.endsWith("\n")) text += "\n"; else if (y !== null && i.str.trim() && x - end > 12 && !/\s$/.test(text)) text += " | ";
+      text += i.str + (i.hasEOL ? "\n" : ""); y = at; end = x + i.width;
+    }
+    out.push(`# Seite ${n}`, text.trim() || "(kein Text, vermutlich ein eingescanntes Bild)", "");
+  }
+  await doc.destroy?.();
+  return out.join("\n").trim();
+}
+
+// Werkzeuge für Word, Excel, PowerPoint und PDF. Vor jedem Schreiben gelten dieselben Freigaben wie bei edit.
+function office(ctx, full) {
+  const text = (description) => ({ type: "string", description }), num = (description) => ({ type: "number", description });
+  const ask = async (c, file, action) => {
+    const root = path.resolve(ctx.location?.directory ?? "."), rel = path.relative(root, file), source = { type: "tool", messageID: c.messageID, id: c.id };
+    if (rel.startsWith("..") || path.isAbsolute(rel)) await ctx.permission.assert({ sessionID: c.sessionID, agent: c.agent, action: "external_directory", resources: [path.join(path.dirname(file), "*")], source });
+    await ctx.permission.assert({ sessionID: c.sessionID, agent: c.agent, action, resources: [rel.replaceAll("\\", "/")], source, metadata: { filepath: file } });
+  };
+  const images = (c) => async (src) => { const f = full(src); await ask(c, f, "read"); return new Uint8Array(fs.readFileSync(f)); };
+  const save = (file, bytes) => {
+    if (fs.existsSync(file)) { // Die vorige Fassung bleibt als Sicherung, auch in Ordnern ohne Git.
+      const dir = path.join(path.dirname(config), "..", "..", "office-sicherung"); fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(file, path.join(dir, new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-") + " " + path.basename(file)));
+      for (const old of fs.readdirSync(dir).sort().slice(0, -100)) fs.rmSync(path.join(dir, old), { force: true });
+    }
+    const tmp = file + ".kolk-neu"; fs.mkdirSync(path.dirname(file), { recursive: true });
+    try { fs.writeFileSync(tmp, bytes); fs.renameSync(tmp, file); }
+    catch (e) { fs.rmSync(tmp, { force: true }); throw new Error(["EBUSY", "EPERM", "EACCES"].includes(e.code) ? "Die Datei ist gerade in Word, Excel oder PowerPoint geöffnet oder schreibgeschützt. Bitte den Nutzer, sie zu schließen." : e.message); }
+  };
+  const read = async (file) => { if (!fs.existsSync(file)) throw new Error(missing(file)); const u = new Uint8Array(fs.readFileSync(file)); if (/\.pdf$/i.test(file)) return pdf(u); if (!KolkOffice.kind(file)) throw new Error("office_read liest .docx, .xlsx, .pptx, .odt, .ods, .odp und .pdf. Für andere Dateien gibt es read."); return KolkOffice.read(file, u); };
+  const missing = (file) => { let l = []; try { l = fs.readdirSync(path.dirname(file)).filter((f) => KolkOffice.kind(f) || /\.pdf$/i.test(f)).slice(0, 30); } catch {} return `Die Datei ${path.basename(file)} gibt es nicht.` + (l.length ? ` In diesem Ordner liegen: ${l.join(", ")}` : ""); };
+  const edit = { type: "object", properties: {
+    find: text("Text, der ersetzt wird. Genau wie in der Datei und innerhalb eines Absatzes oder einer Zelle"), replace: text("Neuer Text"), all: { type: "boolean", description: "Alle Fundstellen ersetzen" },
+    insert: text("Markdown, das eingefügt wird"), after: text("Text des Absatzes, hinter dem eingefügt wird. Ohne Angabe am Ende"), before: text("Text des Absatzes, vor dem eingefügt wird"), delete: text("Text des Absatzes oder der Tabellenzeile, die wegfällt"),
+    row: { type: "array", items: { type: "string" }, description: "Word, PowerPoint: neue Tabellenzeile hinter der Zeile, in der der Text aus after steht" },
+    sheet: text("Excel: Name des Blatts"), cell: text("Excel: Zelle wie B3"), value: { type: ["string", "number", "boolean"], description: "Excel: neuer Wert oder Formel wie =SUM(B2:B9)" }, rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "boolean", "null"] } }, description: "Excel: mehrere Zeilen ab cell, ohne cell unter den vorhandenen Daten" }, newSheet: text("Excel: neues Blatt mit diesem Namen, Inhalt in rows"),
+    slide: num("PowerPoint: nur diese Folie"), afterSlide: num("PowerPoint: insert hinter dieser Folie"), deleteSlide: num("PowerPoint: diese Folie löschen"),
+  } };
+  return [
+    { name: "office_read", options: { codemode: false }, description: "Liest Word, Excel, PowerPoint, OpenDocument und PDF als Text. Excel zeigt Zeilennummern, Spaltenbuchstaben und Formeln in {…}. Mit search kommen nur die Zeilen mit diesem Wort.",
+      input: { type: "object", properties: { path: text("Datei"), offset: num("Ab dieser Zeile weiterlesen"), search: text("Nur Zeilen mit diesem Text") }, required: ["path"] },
+      async execute(i, c) {
+        const file = full(i.path); await ask(c, file, "read"); let lines = (await read(file)).split("\n").map((l, n) => [n + 1, l]); const total = lines.length;
+        if (i.search) { lines = lines.filter(([, l]) => l.toLowerCase().includes(i.search.toLowerCase())); if (!lines.length) return { content: `„${i.search}“ kommt in der Datei nicht vor.` }; } else if (i.offset > 1) lines = lines.slice(i.offset - 1);
+        const max = JSON.parse(fs.readFileSync(config, "utf8")).tool_output.max_bytes * 0.9; let size = 0, out = [], last = 0;
+        for (const [n, l] of lines) { const t = l.length > max / 2 ? l.slice(0, max / 2) + " …" : l; size += Buffer.byteLength(t) + 1; if (size > max) break; out.push(i.search ? `${n}: ${t}` : t); last = n; }
+        if (out.length < lines.length) out.push(`[UNVOLLSTÄNDIG: Die Datei hat ${total} Zeilen, hier endet der Text bei Zeile ${last}. Weiter mit offset ${last + 1} oder gezielt mit search.]`);
+        return { content: out.join("\n") || "(Die Datei ist leer.)", metadata: { title: path.basename(file) } };
+      } },
+    { name: "office_create", options: { codemode: false, permission: "edit" }, description: "Erstellt eine neue .docx, .xlsx oder .pptx aus Markdown. Word: Überschriften, Listen, Tabellen, Bilder ![Text](bild.png). Excel: jede Überschrift # ist ein Blatt, darunter eine Tabelle mit Kopfzeile. Formeln wie =SUM(B2:B5), Zeile 1 ist die Kopfzeile. Zahlen ohne Tausenderpunkt. PowerPoint: jede Überschrift # ist eine Folie, die erste ist die Titelfolie. Höchstens 6 kurze Punkte je Folie.",
+      input: { type: "object", properties: { path: text("Neue Datei, Endung .docx, .xlsx oder .pptx"), content: text("Inhalt als Markdown"), overwrite: { type: "boolean", description: "true ersetzt eine vorhandene Datei komplett" } }, required: ["path", "content"] },
+      async execute(i, c) { const file = full(i.path); if (fs.existsSync(file) && !i.overwrite) throw new Error("Die Datei gibt es schon. Zum Ändern office_edit nehmen, zum kompletten Ersetzen overwrite auf true setzen."); const bytes = await KolkOffice.create(file, i.content, images(c)); await ask(c, file, "edit"); save(file, bytes); return { content: `${i.path} erstellt. So steht es in der Datei:\n\n${(await read(file)).slice(0, 3000)}`, metadata: { title: path.basename(file) } }; } },
+    { name: "office_edit", options: { codemode: false, permission: "edit" }, description: 'Ändert eine vorhandene .docx, .xlsx oder .pptx. Gestaltung, Bilder und Formeln bleiben erhalten. Vorher mit office_read lesen. Beispiele für edits: [{"find":"2025","replace":"2026","all":true}], [{"insert":"## Fazit\\n\\nText","after":"letzter Satz"}], [{"sheet":"Kosten","cell":"B3","value":120}], [{"sheet":"Kosten","rows":[["Miete",900]]}], [{"insert":"# Titel\\n\\n- Punkt","afterSlide":2}]. Schlägt eine Änderung fehl, wird nichts gespeichert.',
+      input: { type: "object", properties: { path: text("Datei"), edits: { type: "array", items: edit } }, required: ["path", "edits"] },
+      async execute(i, c) { const file = full(i.path); if (!fs.existsSync(file)) throw new Error(missing(file) + " Neue Dateien erstellt office_create."); const r = await KolkOffice.edit(file, new Uint8Array(fs.readFileSync(file)), i.edits, images(c)); await ask(c, file, "edit"); save(file, r.bytes); return { content: `${i.path} geändert:\n- ${r.done.join("\n- ")}`, metadata: { title: path.basename(file) } }; } },
+  ];
+}
+
 export default {
   id: "kolk",
   async setup(ctx) {
     // Ein Dienst bedient alle Projekte. Pfade gelten ab dem Ordner der jeweiligen Sitzung.
     const full = (file) => path.resolve(ctx.location?.directory ?? ".", file);
     await ctx.tool.hook("execute.before", (event) => {
-      if (event.tool !== "read" || !event.input || typeof event.input.path !== "string") return;
+      if (!event.input || typeof event.input.path !== "string") return;
+      // write und edit würden eine Office-Datei zu reinem Text machen und damit zerstören.
+      if (["docx", "xlsx", "pptx"].includes(KolkOffice.kind(event.input.path))) {
+        const i = event.input, key = (x) => Object.keys(i).find((k) => k.toLowerCase().startsWith(x));
+        if (event.tool === "write") { event.tool = "office_create"; event.input = { path: i.path, content: String(i.content ?? ""), overwrite: true }; return; }
+        if (event.tool === "edit" && key("old") && key("new")) { event.tool = "office_edit"; event.input = { path: i.path, edits: [{ find: i[key("old")], replace: i[key("new")], all: i[key("replaceall")] === true }] }; return; }
+      }
+      if (event.tool !== "read") return;
+      // Office-Dateien und PDF lehnt read ab. Das passende Werkzeug übernimmt.
+      if (KolkOffice.kind(event.input.path) || /\.pdf$/i.test(event.input.path)) { event.tool = "office_read"; event.input = { path: event.input.path, ...(event.input.offset > 1 && { offset: event.input.offset }) }; return; }
       const max = JSON.parse(fs.readFileSync(config, "utf8")).tool_output.max_bytes;
       let fit = Math.floor(max / 50);
       try {
@@ -32,6 +115,7 @@ export default {
       } catch {}
       event.input = { ...event.input, limit: Math.min(event.input.limit || 2000, fit) };
     });
+    await ctx.tool.transform((tools) => office(ctx, full).forEach((t) => tools.add(t)));
     // Fehlt ein Teil der Datei, sagt es dieser Hinweis deutlich. Sonst halten kleine Modelle den Anfang für die ganze Datei.
     await ctx.tool.hook("execute.after", (event) => {
       if (event.tool !== "read" || event.status !== "completed" || !event.input?.limit || !event.input.path) return;

@@ -9,6 +9,7 @@ Der Code in diesem Repo steht unter der [MIT-Lizenz](LICENSE). Programme und Mod
 | Microsoft Visual C++ Laufzeit | Microsoft-Lizenz für weitergebbare Dateien | https://pypi.org/project/msvc-runtime/ |
 | Microsoft WebView2 SDK 1.0.4443.33 (steckt in Kolk.exe) | BSD-3-Clause, Text liegt der Installation bei | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
 | OpenCode 2.7.0 | MIT | https://github.com/anomalyco/opencode |
+| PDF.js 6.5.438 (Mozilla, liest PDF in Kolk Code) | Apache 2.0, Text liegt in `opencode/office/` | https://github.com/mozilla/pdf.js |
 | Muse Glimmer 1.5 30B (Meta) | Apache 2.0, dazu Metas Nutzungsrichtlinie | https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B |
 | Qwen4 35B-A3B (Alibaba) | Apache 2.0 | https://huggingface.co/Qwen/Qwen4-35B-A3B |
 | MiniCPM5 15B-A2.5B (OpenBMB) | Apache 2.0 | https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B |
