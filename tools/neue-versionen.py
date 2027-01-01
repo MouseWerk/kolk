@@ -46,9 +46,9 @@ for org in ("Qwen", "meta-models", "mistralai", "google", "openai", "openbmb", "
         if x.get("createdAt", "") > since and x.get("pipeline_tag") in ("text-generation", "image-text-to-text"):
             new.append(f"- {x['createdAt'][:10]} https://huggingface.co/{x['id']}")
 if notes:
-    t = datetime.date.today()
-    y, mo, n = (int(p) for p in m["version"].split("."))
-    m["version"] = f"{t.year}.{t.month}.{n + 1 if (y, mo) == (t.year, t.month) else 1}"
+    x, y, z = m["version"].split(".")
+    m["version"] = f"{x}.{y}.{int(z) + 1}"
+    m["neu"] = [{"titel": "Neue Programmversionen", "text": ", ".join(notes) + "."}]
     open("manifest.json", "w", encoding="utf8", newline="\n").write(json.dumps(m, ensure_ascii=False, indent=2) + "\n")
 body = ("Neue Programmversionen: " + ", ".join(notes) + "\n\n" if notes else "") + "Neue Modelle der letzten 45 Tage zur Prüfung:\n" + "\n".join(new)
 open("bericht.md", "w", encoding="utf8").write(body)

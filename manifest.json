@@ -1,6 +1,21 @@
 {
   "schema": 1,
-  "version": "2027.5.0",
+  "version": "1.0.0",
+  "neu": [
+    {
+      "titel": "Neues Aussehen",
+      "text": "Die ganze App hat jetzt den Look des Installers: Lichtschein, Glasflächen und leuchtende Knöpfe, auch in Chat und Code."
+    },
+    {"titel": "Viel mehr Einstellungen", "text": "Gedächtnis, Antwortstil, Speicher und eigene Anweisungen für jedes Modell. Dazu Aussehen, Start und Rechte von Kolk Code."},
+    {
+      "titel": "Aufgaben direkt starten",
+      "text": "Auf der Startseite tippen, Projekt wählen, Enter. Chats heißen nach ihrer ersten Frage."
+    },
+    {
+      "titel": "Intro und Änderungen",
+      "text": "Nach jedem Update siehst du hier, was neu ist. Das Intro findest du in den Einstellungen."
+    }
+  ],
   "repo": "MouseWerk/kolk",
   "branch": "main",
   "mirrorTag": "modelle",
@@ -272,7 +287,8 @@
       "minRamGiB": 15,
       "gpuMiB": 8690,
       "ramMiB": 9300,
-      "kvBytes": 15232, "cacheType": "q8_0",
+      "kvBytes": 15232,
+      "cacheType": "q8_0",
       "draftMiB": 0,
       "effort": "",
       "files": [

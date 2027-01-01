@@ -7,7 +7,7 @@ use tao::{dpi::{LogicalPosition, LogicalSize}, event::{Event, StartCause, Window
 use windows::{Win32::{Foundation::*, Graphics::Dwm::*, System::Com::*, UI::{HiDpi::GetSystemMetricsForDpi, Shell::*, WindowsAndMessaging::*}}, core::*};
 use wry::{DragDropEvent, NewWindowResponse, Rect, Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
-const UI: &str = include_str!("../ui/kolk.html"); const CHATJS: &str = include_str!("../chat.js"); const CODEJS: &str = include_str!("../code.js");
+const UI: &str = include_str!("../ui/kolk.html"); const CHATJS: &str = include_str!("../chat.js"); const CODEJS: &str = include_str!("../code.js"); const SCHEIN: &str = include_str!("../schein.js");
 /// Breite der Seitenleiste (offen, schmal) und Höhe der Kopfzeile. Dieselben Werte stehen in ui/kolk.html.
 const BREIT: f64 = 276.0; const SCHMAL: f64 = 60.0; const KOPF: f64 = 44.0;
 const ARGS: &str = "--no-proxy-server --disable-background-networking --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
@@ -57,22 +57,26 @@ struct Browser { stand: Arc<(Mutex<(u64, String)>, Condvar)> }
 enum Huelle { Fenster(Box<Fenster>), Browser(Browser) }
 type Dann = Box<dyn FnOnce(&mut App, J) + Send>;
 
-pub struct App { modus: Modus, root: Root, post: Post, huelle: Option<Huelle>, offline: bool, links: bool, start: String, hw: Hardware, seite: String, job: Option<Dann>, arbeit: J, chat: Option<Web>, code: Option<Web>, chats: Vec<J>, sitzungen: Vec<J>, leiste: J, orte: HashMap<String, J>, notiz: String, frage: J, modelle: J, pfad: String, proxy: String, fragt: bool, decke: bool, zieht: bool, chatset: bool, ende: bool, letzter: String, stand: J, ticks: u64, sichtbar: bool }
+pub struct App { modus: Modus, root: Root, post: Post, huelle: Option<Huelle>, offline: bool, links: bool, start: String, hw: Hardware, seite: String, job: Option<Dann>, arbeit: J, chat: Option<Web>, code: Option<Web>, chats: Vec<J>, sitzungen: Vec<J>, leiste: J, orte: HashMap<String, J>, notiz: String, frage: J, modelle: J, pfad: String, proxy: String, fragt: bool, decke: bool, zieht: bool, chatset: bool, ende: bool, letzter: String, stand: J, ticks: u64, sichtbar: bool, auftritt: String }
 
 impl App {
     fn new(modus: Modus, root: Root, start: &str, offline: bool, links: bool, post: Post) -> App {
         proxy::restore(&root.dir); let (leiste, chats) = (load(&root.p(r"state\leiste.json")).unwrap_or(json!({ "zu": [], "schmal": false })), load(&root.p(r"state\chats.json")).map(|j| j.list("chats").to_vec()).unwrap_or_default());
-        App { modus, pfad: root.dir.to_string_lossy().into(), root, post, huelle: None, offline, links, start: start.into(), hw: Hardware::default(), seite: "arbeit".into(), job: None, arbeit: J::Null, chat: None, code: None, chats, sitzungen: vec![], leiste, orte: HashMap::new(), notiz: String::new(), frage: J::Null, modelle: json!([]), proxy: proxy::hide(&proxy::own()), fragt: false, decke: false, zieht: false, chatset: false, ende: false, letzter: String::new(), stand: J::Null, ticks: 0, sichtbar: false }
+        App { modus, pfad: root.dir.to_string_lossy().into(), root, post, huelle: None, offline, links, start: start.into(), hw: Hardware::default(), seite: "arbeit".into(), job: None, arbeit: J::Null, chat: None, code: None, chats, sitzungen: vec![], leiste, orte: HashMap::new(), notiz: String::new(), frage: J::Null, modelle: json!([]), proxy: proxy::hide(&proxy::own()), fragt: false, decke: false, zieht: false, chatset: false, ende: false, letzter: String::new(), stand: J::Null, ticks: 0, sichtbar: false, auftritt: String::new() }
     }
     /// Erledigt etwas im Hintergrund und macht danach im Fenster weiter, damit es nie wartet.
     fn spaeter<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static, then: impl FnOnce(&mut App, T) + Send + 'static) { let post = self.post.clone(); std::thread::spawn(move || { let r = work(); post(Box::new(move |a| then(a, r))); }); }
     fn los(&mut self) {
         match self.modus {
             Modus::Setup => self.waehlen(), Modus::Update => { let id = self.root.install().map(|i| i["profile"].s("id").to_string()).unwrap_or_default(); self.installieren(&J::Null, &id, &format!("Update auf {}", manifest().s("version"))); }
-            Modus::Verwalten => { self.lade(); self.pruefe(); match self.start.clone().as_str() {
+            Modus::Verwalten => {
+                // Beim allerersten Start kommt das Intro, nach einem Update die Übersicht der Änderungen.
+                let (seit, v) = (read_trim(&self.root.p(r"state\gesehen.txt")), manifest().s("version")); let alt = !seit.is_empty() || !self.root.before().is_empty() || !self.chats.is_empty(); if !alt { self.auftritt = "intro".into(); } else if einrichten::newer(v, if seit.is_empty() { "0" } else { &seit }) { self.auftritt = "update".into(); }
+                if wunsch::app(&self.root).b("vorladen") { let r = self.root.clone(); self.spaeter(move || server::ensure(&r), |a, _| a.lade()); }
+                self.lade(); self.pruefe(); match self.start.clone().as_str() {
                 "chat" | "code" => { let s = self.start.clone(); self.art(&s); self.seite = "start".into(); }
                 "terminal" => { let r = self.root.clone(); self.run("start", "Kolk Code wird gestartet", ERSTES, move || { let d = r.work_folder()?; r.used(&d)?; agent::terminal(&r, &d)?; Ok(J::Null) }, |a, _| a.ende = true); }
-                s => { if s == "willkommen" { self.notiz = "Kolk ist bereit. Schreib einfach los, oder öffne links unter Code einen Projektordner.".into(); } self.seite = "start".into(); } } }
+                s => { if let a @ ("chat" | "code") = wunsch::app(&self.root).s("start") { self.leiste["art"] = a.into(); } if s == "willkommen" { self.notiz = "Kolk ist bereit. Schreib einfach los, oder öffne links unter Code einen Projektordner.".into(); } self.seite = "start".into(); } } }
         }
     }
     fn beschaeftigt(&self) -> bool { self.job.is_some() }
@@ -117,11 +121,12 @@ impl App {
         let Some(Huelle::Fenster(f)) = &mut self.huelle else { let text = if art == "chat" { "Der Chat ist in einem neuen Tab offen." } else { "Kolk Code ist in einem neuen Tab offen." }; w.go(path); if art == "chat" { self.chat = Some(w) } else { self.code = Some(w) } self.zur("start", text); return };
         let (host, post, post2, chat) = (format!("http://127.0.0.1:{}/", w.port), self.post.clone(), self.post.clone(), art == "chat"); let (h2, h3, url) = (host.clone(), host.clone(), w.url(path));
         // code.js und chat.js bringen Kolk-Farben, deutsche Texte und den Kolk-Schriftzug mit.
-        let mut b = basis(&mut f.ctx).with_url(&url).with_bounds(flaeche(&f.win, self.leiste.b("schmal"))).with_hotkeys_zoom(true).with_navigation_handler(move |u| { if u.starts_with(&host) || u.starts_with("blob:") || u == "about:blank" { return true; } link(&u); false })
+        let mut b = basis(&mut f.ctx).with_url(&url).with_bounds(flaeche(&f.win, self.leiste.b("schmal"), zoom(&self.root))).with_hotkeys_zoom(true).with_navigation_handler(move |u| { if u.starts_with(&host) || u.starts_with("blob:") || u == "about:blank" { return true; } link(&u); false })
             .with_new_window_req_handler(move |u, _| { if u.starts_with(&h2) { post2(Box::new(move |a| if let Some(Web { view: Some(v), .. }) = if chat { &a.chat } else { &a.code } { let _ = v.load_url(&u); })); } else { link(&u); } NewWindowResponse::Deny })
             .with_ipc_handler(move |m| { if !chat || !m.uri().to_string().starts_with(&h3) { return; } let Ok(j) = serde_json::from_str::<J>(m.body()) else { return }; if j.has("chats") { post(Box::new(move |a| { a.chats = j.list("chats").to_vec(); let _ = save(&a.root.p(r"state\chats.json"), &json!({ "chats": a.chats })); if std::mem::take(&mut a.chatset) && let Some(w) = &a.chat { w.script("kolk.settings()"); } })); } });
+        b = b.with_initialization_script(format!("window.kolkX={};window.kolkS={};window.kolkAnweisung={};{SCHEIN}", if self.leiste.b("schmal") { SCHMAL } else { BREIT }, schein(&self.root), json!(wunsch::text(&self.root, self.stand.s("modellid")))));
         if chat { b = b.with_initialization_script(std::str::from_utf8(crate::FILES.iter().find(|f| f.0 == "opencode/office/office.js").unwrap().1).unwrap()).with_initialization_script(CHATJS); } else { b = b.with_initialization_script(CODEJS); }
-        match b.build_as_child(&f.win) { Ok(v) => { let _ = v.focus(); w.view = Some(v); if chat { self.chat = Some(w) } else { self.code = Some(w) } self.notiz.clear(); self.seite = art.into(); } Err(e) => self.zur("start", &format!("Die Seite lässt sich nicht öffnen. {e}")) }
+        match b.build_as_child(&f.win) { Ok(v) => { let _ = v.zoom(zoom(&self.root)); let _ = v.focus(); w.view = Some(v); if chat { self.chat = Some(w) } else { self.code = Some(w) } self.notiz.clear(); self.seite = art.into(); } Err(e) => self.zur("start", &format!("Die Seite lässt sich nicht öffnen. {e}")) }
     }
     /// Ohne Pfad bleibt die Seite, wie sie ist.
     fn chat(&mut self, path: Option<String>) {
@@ -144,7 +149,7 @@ impl App {
     fn befehl(&mut self, j: J) {
         self.frage = J::Null; let t = j.s("t"); if t == "abbrechen" { CANCEL.store(true, SeqCst); return; }
         if let Some(Huelle::Fenster(f)) = &self.huelle { match t { "min" => { f.win.set_minimized(true); return; } "max" => { f.win.set_maximized(!f.win.is_maximized()); return; } "ziehen" => { let _ = f.win.drag_window(); return; } "kante" => { let _ = f.win.drag_resize_window(ResizeDirection::North); return; } _ => {} } }
-        match t { "bereit" => { self.letzter.clear(); self.sichtbar = true; return; } "nein" => return, "decke" => { self.decke = j.b("an"); return; } "schliessen" => { self.schliessen(&j); return; } "logs" => { link(&self.root.p("logs").to_string_lossy()); return; } _ => {} }
+        match t { "bereit" => { self.letzter.clear(); self.sichtbar = true; return; } "nein" => return, "decke" => { self.decke = j.b("an"); return; } "gesehen" => { self.auftritt.clear(); if self.modus == Modus::Verwalten { let _ = write(&self.root.p(r"state\gesehen.txt"), manifest().s("version")); } return; } "auftritt" => { self.auftritt = if j.s("s") == "intro" { "intro" } else { "update" }.into(); return; } "schliessen" => { self.schliessen(&j); return; } "logs" => { link(&self.root.p("logs").to_string_lossy()); return; } _ => {} }
         if self.beschaeftigt() { return; } let r = self.root.clone();
         match t {
             "durchsuchen" => { if let Some(d) = pick(self.hwnd(), "Wohin soll Kolk installiert werden?", "Hier installieren", None) { self.pfad = Path::new(&d).join("Kolk").to_string_lossy().into(); self.katalog(); } }
@@ -167,18 +172,26 @@ impl App {
             "anpassen" => self.halt(&j, "Kolk wird neu angepasst", "Schließe vorher Spiele und andere große Programme, dann wird das Ergebnis am besten.", move || einrichten::retune(&r).map(|_| J::Null), |a, _| a.zur("einstellungen", "Kolk ist neu an diesen PC angepasst.")),
             "alt" => self.halt(&j, "Vorherige Version wird aktiviert", "", move || einrichten::go_back(&r).map(|_| J::Null), |a, _| a.neustart("")),
             "update" => self.run("start", "Suche nach Updates", "", move || Ok(einrichten::update(&r)?.map(|p| json!(p.to_string_lossy())).unwrap_or(J::Null)), |a, p| match p.as_str() { None => a.zur("einstellungen", "Alles ist aktuell."), Some(p) => { let d = a.root.dir.to_string_lossy().to_string(); match start(Path::new(p), &["aktualisieren".into(), "-Root".into(), d], None, true, None) { Ok(_) => a.ende = true, Err(e) => a.fehler(&e.to_string()) } } }),
+            "setz" => { let m = j.s("m"); if let Err(e) = wunsch::set(&r, m, j.s("k"), &j["v"]) { self.fehler(&e.to_string()); return; } self.wirkt(); }
+            "anwenden" => self.halt(&j, "Einstellungen werden übernommen", "Das Modell lädt mit deinen Werten neu.", move || { server::stop(&r)?; server::ensure(&r).map(|_| J::Null) }, |a, _| a.zur("einstellungen", "Deine Einstellungen gelten jetzt.")),
             "chatset" => { if let Some(c) = self.chat.as_ref().filter(|c| c.view.is_some()) { c.script("kolk.settings()"); } else { self.chatset = true; } self.chat(None); }
             "falten" => { self.leiste["schmal"] = (!self.leiste.b("schmal")).into(); self.merke(); }
             "zu" => { let k = j.s("key"); let mut l: Vec<String> = self.leiste.list("zu").iter().filter_map(|x| x.as_str().map(String::from)).collect(); let n = l.len(); l.retain(|x| !same(x, k)); if l.len() == n { l.push(k.into()); } self.leiste["zu"] = json!(l); self.merke(); }
             _ => {}
         }
     }
+    /// Übernimmt geänderte Einstellungen sofort, soweit das ohne neues Laden geht.
+    fn wirkt(&mut self) {
+        self.groesse(); self.licht(); let id = self.stand.s("modellid").to_string(); if let Some(c) = &self.chat { c.script(&format!("window.kolkAnweisung={}", json!(wunsch::text(&self.root, &id)))); }
+        if self.code.is_some() && let (Some(s), Ok(i)) = (self.root.state().filter(|s| s.s("status") == "bereit"), self.root.install()) { let _ = agent::configure(&self.root, &s, &i["profile"]); } self.lade();
+    }
+    fn licht(&self) { let js = format!("window.kolkSchein?.({},{})", if self.leiste.b("schmal") { SCHMAL } else { BREIT }, schein(&self.root)); for w in [&self.chat, &self.code].into_iter().flatten() { w.script(&js); } }
     fn schliessen(&mut self, cmd: &J) { if self.beschaeftigt() { CANCEL.store(true, SeqCst); self.arbeit["info"] = "Wird abgebrochen. Danach kannst du das Fenster schließen.".into(); return; } if self.frei(cmd, "Kolk beenden?") { self.ende = true; } }
     fn abgelegt(&mut self, pfade: Vec<PathBuf>) { self.zieht = false; if self.beschaeftigt() || self.modus != Modus::Verwalten || pfade.len() != 1 { return; } let p = &pfade[0]; let d = if p.is_dir() { p.clone() } else { if self.leiste.s("art") != "code" { self.notiz = "Dateien kannst du direkt in einen offenen Chat ziehen.".into(); return; } p.parent().unwrap_or(p).into() }; self.code(&d.to_string_lossy(), "", false, ""); }
 
     fn lade(&mut self) {
         let Ok(i) = self.root.install() else { return }; let s = self.root.state().unwrap_or(J::Null); let an = s.s("status") == "bereit";
-        self.stand = json!({ "modell": i["profile"].s("title"), "modellid": i["profile"].s("id"), "an": an, "laedt": s.s("status") == "laedt", "speed": i.n("speed").round(), "ctx": if an { s.i("ctx") } else { i.i("ctx") }, "knapp": an && s.b("knapp"), "version": self.root.version(), "zurueck": if einrichten::can_go_back(&self.root) { self.root.before() } else { String::new() } });
+        self.stand = json!({ "modell": i["profile"].s("title"), "modellid": i["profile"].s("id"), "an": an, "laedt": s.s("status") == "laedt", "speed": i.n("speed").round(), "ctx": if an { s.i("ctx") } else { i.i("ctx") }, "knapp": an && s.b("knapp"), "neuladen": an && s["set"] != wunsch::start(&self.root, i["profile"].s("id")), "version": self.root.version(), "zurueck": if einrichten::can_go_back(&self.root) { self.root.before() } else { String::new() } });
     }
     fn tick(&mut self) {
         self.ticks += 1; if self.modus != Modus::Verwalten || self.beschaeftigt() || !self.ticks.is_multiple_of(4) { return; } self.lade(); self.auffrischen();
@@ -190,11 +203,11 @@ impl App {
         if self.beschaeftigt() { let w = WORK.lock().unwrap(); a["pct"] = json!(w.pct.min(100.0).floor()); a["phase"] = PHASE.load(SeqCst).into(); a["text"] = w.text.as_str().into(); a["stopp"] = CANCEL.load(SeqCst).into(); if let Some(l) = &w.load { let rest = (l.size.saturating_sub(l.done)) as f64 / 1048576.0 / l.speed.max(0.001); let dauer = if l.speed < 0.05 { String::new() } else if rest < 60.0 { ", noch unter 1 Minute".into() } else if rest < 5400.0 { format!(", noch etwa {} Min.", (rest / 60.0).ceil()) } else { format!(", noch etwa {} Std.", komma(rest / 3600.0)) }; a["text"] = l.name.as_str().into(); a["last"] = format!("{} von {} GB, {:.0} MB/s{dauer}", komma(l.done as f64 / 1e9), komma(l.size as f64 / 1e9), l.speed).into(); } }
         let projekte: Vec<J> = if self.modus == Modus::Verwalten { self.root.projects().iter().map(|p| { let d = p.s("path"); let o = self.orte.get(d); json!({ "path": d, "name": name(d), "kurz": short(d), "used": p.s("used"), "branch": o.map(|o| o.s("branch")).unwrap_or(""), "weg": o.is_some_and(|o| !o.b("da")) }) }).collect() } else { vec![] };
         json!({ "modus": match self.modus { Modus::Setup => "setup", Modus::Update => "update", _ => "verwalten" }, "seite": self.seite, "art": if self.leiste.s("art") == "code" { "code" } else { "chat" }, "version": manifest().s("version"), "browser": matches!(self.huelle, Some(Huelle::Browser(_))), "max": matches!(&self.huelle, Some(Huelle::Fenster(f)) if f.win.is_maximized()), "schmal": self.leiste.b("schmal"), "zu": self.leiste["zu"],
-            "hw": { "gpu": g, "ram": format!("{} GB", self.hw.ram.round()), "cpu": self.hw.cpu }, "modelle": self.modelle, "pfad": self.pfad, "proxy": self.proxy, "arbeit": a, "ki": self.stand, "chats": self.chats, "sitzungen": self.sitzungen, "projekte": projekte, "offen": self.zeigt().map(|w| w.id()).unwrap_or_default(), "chatda": self.chat.as_ref().is_some_and(|c| c.view.is_some()), "codeda": self.code.is_some(), "notiz": self.notiz, "frage": self.frage, "zieht": self.zieht })
+            "hw": { "gpu": g, "ram": format!("{} GB", self.hw.ram.round()), "cpu": self.hw.cpu }, "modelle": self.modelle, "pfad": self.pfad, "proxy": self.proxy, "arbeit": a, "ki": self.stand, "chats": self.chats, "sitzungen": self.sitzungen, "projekte": projekte, "offen": self.zeigt().map(|w| w.id()).unwrap_or_default(), "chatda": self.chat.as_ref().is_some_and(|c| c.view.is_some()), "codeda": self.code.is_some(), "set": wunsch::all(&self.root), "profile": manifest().list("profiles").iter().map(|p| json!({ "id": p.s("id"), "titel": p.s("title"), "hinweis": p.s("hint"), "max": if p.has("maxCtx") { p.i("maxCtx") } else { 131072 }, "turbo": p.has("draft") })).collect::<Vec<_>>(), "auftritt": self.auftritt, "neues": manifest()["neu"], "notiz": self.notiz, "frage": self.frage, "zieht": self.zieht })
     }
     /// Schickt den Zustand an die Oberfläche, wenn sich etwas geändert hat, und rückt Chat und Code an ihren Platz.
     fn zeige(&mut self) {
-        let j = self.bild(); let s = j.to_string(); let neu = s != self.letzter; let deckt = self.decke || !self.frage.is_null() || self.zieht; let seite = self.seite.clone();
+        let j = self.bild(); let s = j.to_string(); let neu = s != self.letzter; let deckt = self.decke || !self.auftritt.is_empty() || !self.frage.is_null() || self.zieht; let seite = self.seite.clone();
         match &mut self.huelle {
             Some(Huelle::Fenster(f)) => {
                 if neu && self.sichtbar { let _ = f.ui.evaluate_script(&format!("kolk.zeig({s})")); self.letzter = s; if !f.win.is_visible() { f.win.set_visible(true); f.win.set_focus(); } }
@@ -205,13 +218,17 @@ impl App {
             None => {}
         }
     }
-    fn groesse(&self) { if let Some(Huelle::Fenster(f)) = &self.huelle { let s = f.win.inner_size().to_logical::<f64>(f.win.scale_factor()); let _ = f.ui.set_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: s.into() }); for w in [&self.chat, &self.code] { if let Some(Web { view: Some(v), .. }) = w { let _ = v.set_bounds(flaeche(&f.win, self.leiste.b("schmal"))); } } } }
+    fn groesse(&self) { if let Some(Huelle::Fenster(f)) = &self.huelle { let z = zoom(&self.root); let _ = f.ui.zoom(z); let s = f.win.inner_size().to_logical::<f64>(f.win.scale_factor()); let _ = f.ui.set_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: s.into() }); for w in [&self.chat, &self.code] { if let Some(Web { view: Some(v), .. }) = w { let _ = v.zoom(z); let _ = v.set_bounds(flaeche(&f.win, self.leiste.b("schmal"), z)); } } } }
     fn aufraeumen(&mut self) {
         if let Some(Huelle::Fenster(f)) = &self.huelle { f.win.set_visible(false); if self.modus == Modus::Verwalten { let s = f.win.inner_size().to_logical::<f64>(f.win.scale_factor()); let max = f.win.is_maximized(); let datei = self.root.p(r"state\fenster-kolk.txt"); let alt = read_trim(&datei); let mut z = alt.split(' '); let (w, h) = if max { (z.next().and_then(|x| x.parse().ok()).unwrap_or(1240.0), z.next().and_then(|x| x.parse().ok()).unwrap_or(820.0)) } else { (s.width, s.height) }; if !f.win.is_minimized() { let _ = write(&datei, &format!("{w:.0} {h:.0} {}", if max { "max" } else { "normal" })); } } }
         let code = self.code.is_some(); self.chat = None; self.code = None; self.huelle = None; if code { let _ = agent::stop(&self.root); }
+        if self.modus == Modus::Verwalten && wunsch::app(&self.root).b("schluss") { let _ = server::stop(&self.root); }
     }
 }
-fn flaeche(w: &Window, schmal: bool) -> Rect { let s = w.inner_size().to_logical::<f64>(w.scale_factor()); let x = if schmal { SCHMAL } else { BREIT }; Rect { position: LogicalPosition::new(x, KOPF).into(), size: LogicalSize::new((s.width - x).max(1.0), (s.height - KOPF).max(1.0)).into() } }
+fn flaeche(w: &Window, schmal: bool, zoom: f64) -> Rect { let s = w.inner_size().to_logical::<f64>(w.scale_factor()); let (x, y) = (if schmal { SCHMAL } else { BREIT } * zoom, KOPF * zoom); Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new((s.width - x).max(1.0), (s.height - y).max(1.0)).into() } }
+/// Schriftgröße und Stärke des Lichtscheins aus den Einstellungen.
+fn zoom(r: &Root) -> f64 { match wunsch::app(r).n("zoom") { z if z > 0.0 => z.clamp(0.8, 1.5), _ => 1.0 } }
+fn schein(r: &Root) -> f64 { let a = wunsch::app(r); if a.has("schein") { a.n("schein").clamp(0.0, 1.0) } else { 1.0 } }
 fn basis(ctx: &mut WebContext) -> WebViewBuilder<'_> { WebViewBuilder::new_with_web_context(ctx).with_background_color((1, 22, 39, 255)).with_theme(Theme::Dark).with_additional_browser_args(ARGS).with_general_autofill_enabled(false).with_devtools(cfg!(debug_assertions)) }
 
 pub fn open(modus: Modus, root: Root, cmd: &str, offline: bool, links: bool, browser: bool) -> Res<()> {
@@ -234,10 +251,10 @@ pub fn open(modus: Modus, root: Root, cmd: &str, offline: bool, links: bool, bro
             .with_drag_drop_handler(move |e| { match e { DragDropEvent::Enter { paths, .. } => { let gut = paths.len() == 1; p2(Box::new(move |a| a.zieht = gut && a.modus == Modus::Verwalten && a.job.is_none())); } DragDropEvent::Drop { paths, .. } => p2(Box::new(move |a| a.abgelegt(paths))), DragDropEvent::Leave => p2(Box::new(|a| a.zieht = false)), _ => {} } true });
         match b.build_as_child(&win) { Ok(v) => break v, Err(e) if t0.elapsed().as_secs() > 8 => return fail(format!("Das Fenster lässt sich nicht öffnen. {e}")), _ => std::thread::sleep(Duration::from_millis(400)) }
     };
-    app.huelle = Some(Huelle::Fenster(Box::new(Fenster { win, ui, ctx }))); app.los(); let mut schmal = app.leiste.b("schmal"); let mut next = Instant::now();
+    app.huelle = Some(Huelle::Fenster(Box::new(Fenster { win, ui, ctx }))); app.los(); app.groesse(); let mut schmal = app.leiste.b("schmal"); let mut next = Instant::now();
     lp.run_return(|e, _, cf| {
         let mut tu = true; match e { Event::UserEvent(t) => t(&mut app), Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { let ja = !app.frage.is_null(); app.schliessen(&json!({ "t": "schliessen", "ja": ja })); } Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => app.groesse(), Event::NewEvents(StartCause::ResumeTimeReached { .. } | StartCause::Init) => { if t0.elapsed().as_secs() > 6 { app.sichtbar = true; } app.tick(); next = Instant::now() + Duration::from_millis(if app.beschaeftigt() { 200 } else { 500 }); } _ => tu = false }
-        if app.ende { *cf = ControlFlow::Exit; return; } if tu { if schmal != app.leiste.b("schmal") { schmal = !schmal; app.groesse(); } app.zeige(); } *cf = ControlFlow::WaitUntil(next);
+        if app.ende { *cf = ControlFlow::Exit; return; } if tu { if schmal != app.leiste.b("schmal") { schmal = !schmal; app.groesse(); app.licht(); } app.zeige(); } *cf = ControlFlow::WaitUntil(next);
     });
     app.aufraeumen(); if let Some(t) = tmp { for _ in 0..12 { if del_dir(&t).is_ok() { break; } std::thread::sleep(Duration::from_millis(250)); } } Ok(())
 }

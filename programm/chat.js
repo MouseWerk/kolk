@@ -5,7 +5,7 @@
     html,body{background:#011627!important}:root,.dark{--surface-page:#011627}
     .chat-message-user .info{display:none!important}.chat-message-user .justify-between>.right-0{opacity:0!important}.chat-message-user:hover .justify-between>.right-0,.chat-message-user:focus-within .justify-between>.right-0{opacity:1!important}
     button[type=submit]{background:#1c74b6!important;color:#fff!important}button[type=submit]:hover{background:#2484ca!important}
-    aside[class*="--sidebar-reveal"]{display:none!important}.cm-placeholder{font-size:0}.cm-placeholder::after{content:"Nachricht schreiben …";font-size:1rem;color:#a9c4d8}
+    aside[class*="--sidebar-reveal"]{display:none!important}.sidebar-reveal-pin-top:is(.left-4,.left-16){display:none!important}.cm-placeholder{font-size:0}.cm-placeholder::after{content:"Nachricht schreiben …";font-size:1rem;color:#a9c4d8}
     .kolk-save{font-size:13px;color:var(--fg-muted);padding:2px 8px;border-radius:6px;margin-left:4px;cursor:pointer}.kolk-save:hover{color:var(--fg-default);background:var(--neutral-800)}.kolk-menu{position:fixed;z-index:9999;background:var(--neutral-900);border:1px solid #2b5f86;border-radius:10px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px #0006}.kolk-menu button{padding:7px 18px 7px 12px;text-align:left;font-size:14px;border-radius:7px;cursor:pointer}.kolk-menu button:hover{background:var(--neutral-700)}`;
   const texts = { 'Hello there': 'Womit kann ich helfen?', 'Type a message or upload files to get started': 'Alles bleibt auf diesem PC. Dateien kannst du einfach ins Fenster ziehen.', 'New chat': 'Neuer Chat', 'Search': 'Suchen', 'Settings': 'Einstellungen', 'Recent conversations': 'Letzte Unterhaltungen', 'ki': 'Kolk', 'Theme': 'Farben', 'Send message on Enter': 'Mit Enter senden', 'When off, Enter adds a new line and Ctrl/Cmd + Enter sends.': 'Ausgeschaltet macht Enter eine neue Zeile, gesendet wird mit Strg + Enter.', 'Show statistics': 'Tempo anzeigen', 'Speed and token counts under each reply.': 'Token und Tempo unter jeder Antwort.', 'System message': 'Anweisung an die KI', 'Tells the model how to respond.': 'Sagt der KI, wie sie antworten soll.', 'Show advanced settings': 'Erweiterte Einstellungen', 'Reasoning': 'Überlegungen', 'Reasoning...': 'Überlegt …', 'Copy': 'Kopieren', 'Edit': 'Bearbeiten', 'Regenerate': 'Neu antworten', 'Continue': 'Weiterschreiben', 'Fork conversation': 'Ab hier abzweigen', 'Fork': 'Abzweigen', 'Share': 'Teilen', 'Delete': 'Löschen', 'Cancel': 'Abbrechen', 'Save': 'Speichern', 'Processing...': 'Liest …', 'Generating...': 'Schreibt …', 'Images': 'Bilder', 'Files': 'Dateien', 'Text Files': 'Textdateien', 'PDF Files': 'PDF-Dateien', 'Add files': 'Dateien anhängen', 'System Message': 'Anweisung an die KI', 'Off': 'Aus', 'Low': 'Kurz', 'Medium': 'Mittel', 'High': 'Lang', 'Max': 'Maximal' };
   const fix = n => {
@@ -34,7 +34,11 @@
   };
   window.fetch = async (url, o) => {
     if (o?.method === 'POST' && typeof o.body === 'string' && String(url.url || url).includes('/chat/completions'))
-      try { const b = JSON.parse(o.body); if (await shorten(b)) { o = { ...o, body: JSON.stringify(b) }; note(); } } catch (e) { console.warn('Kürzen nicht möglich', e); }
+      try {
+        const b = JSON.parse(o.body), eigen = window.kolkAnweisung; // Eigene Anweisungen aus den Kolk-Einstellungen
+        if (eigen && Array.isArray(b.messages)) { const m = b.messages[0]; if (m?.role === 'system' && typeof m.content === 'string') m.content = eigen + '\n\n' + m.content; else b.messages.unshift({ role: 'system', content: eigen }); o = { ...o, body: JSON.stringify(b) }; }
+        if (await shorten(b)) { o = { ...o, body: JSON.stringify(b) }; note(); }
+      } catch (e) { console.warn('Kürzen nicht möglich', e); }
     return send(url, o);
   };
   // Word, Excel und PowerPoint: Kolk liest die Datei und hängt ihren Inhalt als Text an. PDF und Bilder kann die Oberfläche selbst.

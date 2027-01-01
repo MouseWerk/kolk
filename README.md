@@ -12,7 +12,7 @@
 ## Was du bekommst
 
 - **Chat:** Fragen stellen und Texte schreiben, in einem eigenen Fenster, mit dem Modell auf deinem PC.
-- **Code:** ein Coding-Agent ähnlich wie Claude Code. Er arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor jeder Änderung fragt er. Dahinter steckt [OpenCode](https://github.com/anomalyco/opencode).
+- **Code:** ein Coding-Agent ähnlich wie Claude Code. Er arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor jeder Änderung fragt er, solange du nichts anderes einstellst. Dahinter steckt [OpenCode](https://github.com/anomalyco/opencode).
 - **Automatische Einstellung:** Kolk erkennt Grafikkarte und Speicher, wählt das passende Modell und stellt die Kontextgröße so ein, dass der Speicher reicht.
 
 ![Kolk mit Seitenleiste, rechts der Chat](docs/chat.png)
@@ -103,9 +103,22 @@ Belegen andere Programme wie Spiele oder 3D-Editoren viel Grafikspeicher, wird e
 - Mindestens 32.768 Token Kontext zum Start, auch ohne Grafikkarte. Nur wenn der Speicher wirklich nicht reicht, geht es bis 16.384 herunter.
 - Stürzt der KI-Server ab, startet er von selbst neu, bei Wiederholung mit kleineren Werten. Nach einer Woche wird wieder der Bestwert versucht, **Neu anpassen** macht das sofort.
 - Ein Turbo-Modell läuft nur mit, wenn genug Grafikspeicher frei ist und es im Test auf diesem PC mindestens 10 % schneller war.
-- Nach 20 Minuten Pause gibt der Server den Grafikspeicher frei.
+- Nach 20 Minuten Pause gibt der Server den Grafikspeicher frei. Die Zeit kannst du ändern.
 
 Passt auch die kleinste Einstellung nicht, sagt dir eine Meldung, was zu tun ist.
+
+## Einstellungen
+
+Kolk stellt alles selbst ein. Wer möchte, ändert es unter **Einstellungen**, und „Automatik“ bringt die Vorgabe zurück.
+
+| Bereich | Was du einstellen kannst |
+|---|---|
+| Allgemein | Lichtschein, Bewegung, Schriftgröße, Startbereich, KI gleich mitladen, Speicher beim Schließen freigeben, eigene Anweisung an die KI |
+| Modelle, für jedes Modell getrennt | Gedächtnis (Kontext), Antwortstil, wie lange es im Speicher bleibt, Platz für andere Programme, nur Prozessor, Prozessorlast, Turbo-Modell, eigene Anweisung |
+| Kolk Code | ob er Dateien mit Rückfrage, ohne Rückfrage oder nie ändert, und ob er Befehle ausführen darf |
+| Programm | Updates, Änderungen dieser Version, Intro, vorherige Version, Protokolle |
+
+Vor Befehlen fragt Kolk Code, außer bei `git status`, `git diff` und `git log`. Reicht der Speicher für ein selbst gewähltes Gedächtnis nicht, geht Kolk schrittweise herunter.
 
 ## OpenCode ist fertig eingerichtet
 
@@ -118,7 +131,7 @@ Fenster und Terminal nutzen dieselben Einstellungen. Sie gelten nur für Kolk, e
 
 ## Updates
 
-**Einstellungen > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: die neue `Kolk-Setup-Offline.exe` starten. Das Modell bleibt erhalten und muss nicht noch einmal mit.
+**Einstellungen > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Nach dem Update zeigt Kolk, was neu ist. Ohne Internet: die neue `Kolk-Setup-Offline.exe` starten. Das Modell bleibt erhalten und muss nicht noch einmal mit. Ist bei dir noch eine Version mit 2027 vorne installiert, starte einmal das neue Setup. Chats, Projekte und Modell bleiben dabei erhalten.
 
 Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und OpenCode und nach neuen Modellen. Sie legt einen Branch und ein Issue an. Freigegeben wird von Hand: testen, mergen, Tag `v<Version>` setzen.
 
@@ -154,8 +167,6 @@ Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, a
 Kolk ist in Rust geschrieben, der Code liegt in `programm`, die Oberfläche in `programm/ui/kolk.html`. `python tools/bauen.py` baut die Setup-Datei, mit `--offline` auch die große. Du brauchst dafür Python, [Rust](https://rustup.rs) und die kostenlosen Visual Studio Build Tools. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
 
 Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation. `tests/installer.mjs` und `tests/fenster.mjs` klicken sich durch das echte Fenster.
-
-Die Skripte in `scripts` bringen nur noch Installationen bis 2027.1.4 auf den neuen Stand.
 
 Fehler gefunden? [Issue öffnen](https://github.com/MouseWerk/kolk/issues), am besten mit Grafikkarte, RAM und dem Inhalt von `logs\server.log`.
 

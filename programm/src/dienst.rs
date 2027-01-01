@@ -44,6 +44,25 @@ impl Root {
     }
 }
 
+/// Was der Nutzer selbst eingestellt hat. Fehlt ein Wert, entscheidet Kolk. Datei: state\einstellungen.json
+pub mod wunsch {
+    use super::*;
+    const APP: [&str; 9] = ["schein", "bewegung", "zoom", "start", "vorladen", "schluss", "aendern", "befehle", "anweisung"]; const MODELL: [&str; 8] = ["ctx", "temp", "ruhe", "prozessor", "turbo", "reserve", "kerne", "anweisung"];
+    fn file(r: &Root) -> PathBuf { r.p(r"state\einstellungen.json") }
+    pub fn all(r: &Root) -> J { let j = load(&file(r)).unwrap_or(J::Null); json!({ "app": if j["app"].is_object() { j["app"].clone() } else { json!({}) }, "modelle": if j["modelle"].is_object() { j["modelle"].clone() } else { json!({}) } }) }
+    pub fn app(r: &Root) -> J { all(r)["app"].clone() }
+    pub fn model(r: &Root, id: &str) -> J { let m = all(r)["modelle"][id].clone(); if m.is_object() { m } else { json!({}) } }
+    /// Nur was den Start des Modells betrifft. Ändert sich das, muss es neu laden.
+    pub fn start(r: &Root, id: &str) -> J { let mut m = model(r, id); if let Some(o) = m.as_object_mut() { o.remove("anweisung"); } m }
+    /// Ohne Schlüssel wird alles für dieses Modell (oder die App) auf Automatik gesetzt, ohne Wert nur der eine Schlüssel.
+    pub fn set(r: &Root, id: &str, key: &str, v: &J) -> Res<()> {
+        let mut j = all(r); let (known, part): (&[&str], &mut J) = if id.is_empty() { (&APP, &mut j["app"]) } else { if katalog::by_id(manifest(), id).is_none() { return fail("Dieses Modell gibt es nicht."); } (&MODELL, &mut j["modelle"][id]) };
+        if !part.is_object() { *part = json!({}); } if key.is_empty() { *part = json!({}); } else if !known.contains(&key) { return fail("Diese Einstellung gibt es nicht."); } else if v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty()) { part.as_object_mut().unwrap().remove(key); } else { part[key] = v.clone(); } save(&file(r), &j)
+    }
+    /// Eigene Anweisungen an die KI: erst die allgemeine, dann die für das Modell.
+    pub fn text(r: &Root, id: &str) -> String { [app(r).s("anweisung"), model(r, id).s("anweisung")].iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n") }
+}
+
 /// Verbindung zu Diensten auf diesem PC. Ein Proxy ist hier nie beteiligt.
 pub mod lokal {
     use super::*;
@@ -70,10 +89,11 @@ pub mod server {
     fn stop_file(r: &Root) -> PathBuf { r.p(r"state\stop") } fn state_file(r: &Root) -> PathBuf { r.p(r"state\server.json") } fn tune_file(r: &Root) -> PathBuf { r.p(r"state\tuning.json") }
     pub fn forget(r: &Root) { del(&tune_file(r)); }
     pub fn tune(r: &Root, profile: &str, draft: bool) -> Res<()> { save(&tune_file(r), &json!({ "level": 0, "draft": draft, "profile": profile })) }
-    fn args(inst: &J, plan: &Plan, port: i64, ram: f64, reserve: i64) -> Vec<String> {
+    fn args(inst: &J, plan: &Plan, port: i64, ram: f64, reserve: i64, w: &J) -> Vec<String> {
         // Relative Pfade: so stören weder Leerzeichen noch Umlaute im Benutzernamen.
         let p = &inst["profile"]; let mut a: Vec<String> = vec![]; let mut add = |x: &[&str]| a.extend(x.iter().map(|s| s.to_string()));
-        add(&["-m", &format!("models/{}", p["files"][0].s("name")), "--alias", "ki", "--host", "127.0.0.1", "--port", &port.to_string(), "-c", &plan.ctx.to_string(), "-np", "1", "--fit", "on", "--fit-target", &reserve.to_string(), "--cache-ram", &((ram * 1024.0 / 8.0).min(4096.0) as i64).to_string(), "--ctx-checkpoints", "8", "--cors-origins", "localhost", "--sleep-idle-seconds", "1200", "--offline", "--log-file", "logs/server.log"]);
+        add(&["-m", &format!("models/{}", p["files"][0].s("name")), "--alias", "ki", "--host", "127.0.0.1", "--port", &port.to_string(), "-c", &plan.ctx.to_string(), "-np", "1", "--fit", "on", "--fit-target", &reserve.to_string(), "--cache-ram", &((ram * 1024.0 / 8.0).min(4096.0) as i64).to_string(), "--ctx-checkpoints", "8", "--cors-origins", "localhost", "--sleep-idle-seconds", &match w.i("ruhe") { 0 => 1200, n if n < 0 => -1, n => n.min(1440) * 60 }.to_string(), "--offline", "--log-file", "logs/server.log"]);
+        if w.has("temp") { add(&["--temp", &w.n("temp").clamp(0.0, 2.0).to_string()]); } if w.s("kerne") == "halb" { add(&["-t", &(std::thread::available_parallelism().map_or(4, |n| n.get()) / 4).max(2).to_string()]); }
         if p.has("cacheType") { add(&["-ctk", p.s("cacheType"), "-ctv", p.s("cacheType")]); } if plan.cpu_only { add(&["--device", "none"]); }
         if plan.draft { add(&["--model-draft", &format!("models/{}", p["draft"].s("name")), "-ngld", "99", "--spec-type", "draft-dflash", "--spec-draft-n-max", "8"]); } if !p.s("effort").is_empty() { add(&["--reasoning-effort", p.s("effort")]); }
         // Bei kleinem Kontext darf das Nachdenken nicht den ganzen Platz für die Antwort verbrauchen.
@@ -90,15 +110,17 @@ pub mod server {
         if t.s("profile") != prof.s("id") || t.i("level") > 0 && t.i("day") < day() - 7 { t["level"] = 0.into(); t["profile"] = prof.s("id").into(); }
         lokal::stop(lokal::ours(r, r.state().map(|s| s.i("pid")).unwrap_or(0), "llama-server"))?; let port = lokal::free_port(18080, 18099)?; let mut crashes = 0; let dir = r.p("runtime").join(inst.s("runtimeDir")); let log = r.p(r"logs\server.log");
         while !stop.exists() {
-            let v = if inst.s("runtime") == "cpu" { Vram::default() } else { Vram::detect(&dir) }; let plan = Plan::make(prof, v.free, free_ram(), t.i("level"), t.b("draft"), v.spare());
+            let w = wunsch::start(r, prof.s("id")); let extra = w.i("reserve").clamp(0, 16384); let v = if inst.s("runtime") == "cpu" || w.b("prozessor") { Vram::default() } else { Vram::detect(&dir) }; let mut plan = Plan::make(prof, if v.free > 0 { (v.free - extra).max(1) } else { 0 }, free_ram(), t.i("level"), t.b("draft") && w.s("turbo") != "aus", v.spare());
+            // Ein selbst gewähltes Gedächtnis gilt, bis der Speicher nicht reicht. Dann geht es wie sonst stufenweise herunter.
+            if w.has("ctx") { let max = if prof.has("maxCtx") { prof.i("maxCtx") } else { 131072 }; let c = w.i("ctx").clamp(16384, max); plan.ctx = if t.i("level") > 0 { c.min(plan.ctx) } else { c }; }
             if plan.give_up || crashes >= 10 { return fail("Das Modell passt nicht in den freien Speicher. Bitte andere Programme schließen oder in Kolk ein kleineres Modell wählen."); }
             save(&state_file(r), &json!({ "status": "laedt", "supervisor": me, "port": port, "ctx": plan.ctx }))?; if log.exists() { let _ = fs::rename(&log, r.p(r"logs\server.log.alt")); }
-            let mut p = start(&dir.join("llama-server.exe"), &args(&inst, &plan, port, hw.ram, 700 + v.spare() + v.hidden), Some(&r.dir), true, None)?; let (mut up, end) = (false, Instant::now() + Duration::from_secs(900));
+            let mut p = start(&dir.join("llama-server.exe"), &args(&inst, &plan, port, hw.ram, 700 + v.spare() + v.hidden + extra, &w), Some(&r.dir), true, None)?; let (mut up, end) = (false, Instant::now() + Duration::from_secs(900));
             while !up && Instant::now() < end && !stop.exists() && p.try_wait()?.is_none() { std::thread::sleep(Duration::from_millis(400)); up = lokal::ok(port, "/health"); }
             if up {
                 let ctx = lokal::call("GET", port, "/props", "", None, 20).ok().map(|j| j["default_generation_settings"].i("n_ctx")).filter(|c| *c > 0).unwrap_or(plan.ctx); save(&tune_file(r), &t)?;
                 let tight = v.total as f64 >= prof.n("gpuMiB") + 1200.0 && (!plan.on_gpu || Plan::make(prof, v.total - 1000, 0, t.i("level"), t.b("draft"), 0).ctx > plan.ctx);
-                let ready = json!({ "status": "bereit", "supervisor": me, "pid": p.id(), "port": port, "ctx": ctx, "level": t.i("level"), "draft": plan.draft, "knapp": tight, "model": prof.s("title"), "since": now() }); save(&state_file(r), &ready)?;
+                let ready = json!({ "status": "bereit", "supervisor": me, "pid": p.id(), "port": port, "ctx": ctx, "level": t.i("level"), "draft": plan.draft, "knapp": tight && w.as_object().is_none_or(|o| o.is_empty()), "set": w, "model": prof.s("title"), "since": now() }); save(&state_file(r), &ready)?;
                 // Ein offenes Kolk Code erfährt die neue Kontextgröße sofort, OpenCode liest die Datei von selbst neu ein.
                 if r.p(r"state\fenster.json").exists() { let _ = agent::configure(r, &ready, prof); } let since = Instant::now();
                 while p.try_wait()?.is_none() { if stop.exists() { let _ = p.kill(); let _ = p.wait(); break; } std::thread::sleep(Duration::from_millis(600)); } if !stop.exists() && since.elapsed().as_secs() > 3600 { crashes = 0; }
@@ -137,13 +159,15 @@ pub mod agent {
     const RULES: &str = "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.\nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.\nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.\n";
     const MORE: &str = "Nach einer Zusammenfassung des Gesprächs gilt immer die letzte Nachricht des Nutzers. Erledigtes nicht wiederholen und schon gelesene Dateien nicht noch einmal komplett lesen.\nNeue Funktionen mit edit ans Ende einer Datei setzen, nie eine große Datei komplett neu schreiben.\n";
     const OFFICE: &str = "Word, Excel, PowerPoint und PDF liest du mit office_read, erstellst sie mit office_create und änderst sie mit office_edit, nie mit edit, write oder einem Skript. Vor dem Ändern immer erst lesen.\n";
+    const EIGEN: &str = "\n# Eigene Anweisungen aus den Kolk-Einstellungen\n";
     pub fn configure(r: &Root, state: &J, prof: &J) -> Res<()> {
         let ctx = state.i("ctx"); let reply = (ctx / 4).min(16384); let mut model = json!({ "name": prof.s("title"), "modelID": "ki", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": ctx, "input": ctx - reply, "output": reply } });
         // Der automatische Sitzungstitel würde ein großes Modell lange blockieren, bevor die eigentliche Arbeit beginnt.
         let mut agents = json!({ "title": { "disabled": true } });
         // Zusammenfassen geht ohne langes Nachdenken, sonst bleibt bei kleinem Kontext kein Platz für die Zusammenfassung selbst.
         let efforts = prof.list("efforts"); if !efforts.is_empty() { model["variants"] = efforts.iter().map(|x| json!({ "id": x, "body": { "reasoning_effort": x } })).collect(); agents["compaction"] = json!({ "model": "lokal/ki#low" }); }
-        let mut perm = vec![rule("edit", "*", "ask"), rule("shell", "*", "ask"), rule("shell", "git status *", "allow"), rule("shell", "git diff *", "allow"), rule("shell", "git log *", "allow"), rule("external_directory", "*", "ask"), rule("webfetch", "*", "deny")];
+        let eigen = wunsch::app(r); let darf = |k: &str, erlaubt: &[&str]| { let v = eigen.s(k); if erlaubt.contains(&v) { v.to_string() } else { "ask".into() } };
+        let mut perm = vec![rule("edit", "*", &darf("aendern", &["allow", "deny"])), rule("shell", "*", &darf("befehle", &["deny"])), rule("shell", "git status *", "allow"), rule("shell", "git diff *", "allow"), rule("shell", "git log *", "allow"), rule("external_directory", "*", "ask"), rule("webfetch", "*", "deny")];
         // Helfer-Agenten brauchen ein eigenes Gedächtnis. Bei wenig Platz bremsen sie nur.
         if ctx < 65536 { perm.push(rule("subagent", "*", "deny")); }
         let cfg = json!({ "$schema": "https://opencode.ai/config.json", "model": "lokal/ki", "update": "disable", "websearch": false, "share": "disabled", "automations": false, "warming": false, "experimental": { "subagent_depth": 1 },
@@ -155,7 +179,8 @@ pub mod agent {
         // Farbschema und Befehle kommen mit. Eine eigene cli.json bleibt unangetastet.
         for sub in ["themes", "commands", "office", "plugins"] { fs::create_dir_all(dir.join(sub))?; for f in fs::read_dir(src.join(sub))? { let f = f?; fs::copy(f.path(), dir.join(sub).join(f.file_name()))?; } } let cli = dir.join("cli.json"); if !cli.exists() { fs::copy(src.join("cli.json"), &cli)?; }
         // Eine selbst geänderte Anweisung bleibt, die mitgelieferte alte wird ersetzt.
-        let md = dir.join("AGENTS.md"); let own = fs::read_to_string(&md).map(|t| t.replace("\r\n", "\n")).unwrap_or(RULES.into()); if own == RULES || own == [RULES, MORE].concat() || own == [WHO, RULES, MORE].concat() { write(&md, &[WHO, RULES, MORE, OFFICE].concat())?; } Ok(())
+        let md = dir.join("AGENTS.md"); let alt = fs::read_to_string(&md).map(|t| t.replace("\r\n", "\n")).unwrap_or(RULES.into()); let own = alt.split(EIGEN).next().unwrap_or(""); let text = wunsch::text(r, prof.s("id"));
+        let mut neu = if own == RULES || own == [RULES, MORE].concat() || own == [WHO, RULES, MORE].concat() { [WHO, RULES, MORE, OFFICE].concat() } else { own.to_string() }; if !text.is_empty() { neu += &format!("{EIGEN}{text}\n"); } if neu != alt || !md.exists() { write(&md, &neu)?; } Ok(())
     }
     pub fn env(r: &Root) -> Env {
         let d = r.p("agent-daten"); let s = |x: &str| d.join(x).to_string_lossy().to_string(); let mut no: Vec<String> = vec!["127.0.0.1".into(), "localhost".into()]; for x in crate::kern::env("NO_PROXY").split(',') { if !x.is_empty() && !no.iter().any(|y| y == x) { no.push(x.into()); } }

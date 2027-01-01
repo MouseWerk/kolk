@@ -84,7 +84,8 @@ pub fn uninstall(r: &Root) -> Res<()> {
     if Key::open(HKEY_CURRENT_USER, APPKEY, false).is_some_and(|k| same(&k.text("InstallLocation"), &r.dir.to_string_lossy())) { unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(APPKEY)); } let _ = del_dir(&menu()); for n in ["Kolk", "Kolk Chat", "Kolk Code"] { del(&desk().join(format!("{n}.lnk"))); } }
     for i in 1.. { match del_dir(&r.dir) { Ok(()) => break, Err(e) if i >= 15 => return Err(e), _ => std::thread::sleep(Duration::from_millis(700)) } } Ok(())
 }
-pub fn newer(a: &str, b: &str) -> bool { let v = |s: &str| s.split('.').map(|x| x.parse().unwrap_or(0)).collect::<Vec<u64>>(); v(a) > v(b) }
+/// Vor 1.0 trugen die Versionen das Jahr vorne (2027.5.0). Sie gelten alle als älter.
+pub fn newer(a: &str, b: &str) -> bool { let v = |s: &str| { let v = s.split('.').map(|x| x.parse().unwrap_or(0)).collect::<Vec<u64>>(); (v[0] < 2000, v) }; v(a) > v(b) }
 /// Lädt das neue Setup und prüft es. Gibt den Pfad zurück oder nichts, wenn alles aktuell ist.
 pub fn update(r: &Root) -> Res<Option<PathBuf>> {
     let m = load(&r.app().join("manifest.json")).ok_or(Err::Msg("Die Installation ist beschädigt. Bitte das Setup noch einmal ausführen.".into()))?; let (dir, url) = (r.p(r"cache\update"), format!("https://github.com/{}/releases/latest/download/", m.s("repo"))); del_dir(&dir)?; fs::create_dir_all(&dir)?; proxy::restore(&r.dir); report("Suche nach Updates")?;
