@@ -1,13 +1,12 @@
 name: Prüfen
 on: [push, pull_request]
+env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 jobs:
   test:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\auswahl.ps1
-      - shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\teile.ps1
+      - run: python tools/bauen.py --tests
+      - run: fertig/Kolk-Test.exe
       - run: python tests/proxy.py

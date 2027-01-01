@@ -1,12 +1,13 @@
 # Lizenzen der enthaltenen Programme und Modelle
 
-Dieses Repo enthält nur Skripte, sie stehen unter der [MIT-Lizenz](LICENSE). Programme und Modelle werden von den Originalquellen geladen, und jede Datei wird per SHA-256 geprüft.
+Der Code in diesem Repo steht unter der [MIT-Lizenz](LICENSE). Programme und Modelle werden von den Originalquellen geladen, und jede Datei wird per SHA-256 geprüft.
 
 | Teil | Lizenz | Quelle |
 |---|---|---|
 | llama.cpp 1.3.0 | MIT | https://github.com/ggml-org/llama.cpp |
 | NVIDIA-CUDA-Laufzeit (liegt dem llama.cpp-Release bei) | NVIDIA CUDA EULA | https://docs.nvidia.com/cuda/eula/ |
 | Microsoft Visual C++ Laufzeit | Microsoft-Lizenz für weitergebbare Dateien | https://pypi.org/project/msvc-runtime/ |
+| Microsoft WebView2 SDK 1.0.4443.33 (steckt in Kolk.exe) | BSD-3-Clause, Text liegt der Installation bei | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
 | OpenCode 2.7.0 | MIT | https://github.com/anomalyco/opencode |
 | Muse Glimmer 1.5 30B (Meta) | Apache 2.0, dazu Metas Nutzungsrichtlinie | https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B |
 | Qwen4 35B-A3B (Alibaba) | Apache 2.0 | https://huggingface.co/Qwen/Qwen4-35B-A3B |

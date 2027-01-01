@@ -11,11 +11,15 @@
 
 ## Was du bekommst
 
-- **Chat:** Fragen stellen und Texte schreiben, im Browser, aber mit dem Modell auf deinem PC.
+- **Chat:** Fragen stellen und Texte schreiben, in einem eigenen Fenster, mit dem Modell auf deinem PC.
 - **Code:** ein Coding-Agent ähnlich wie Claude Code. Er arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor jeder Änderung fragt er. Dahinter steckt [OpenCode](https://github.com/anomalyco/opencode).
 - **Automatische Einstellung:** Kolk erkennt Grafikkarte und Speicher, wählt das passende Modell und stellt die Kontextgröße so ein, dass der Speicher reicht.
 
+![Kolk Chat in einem eigenen Fenster](docs/chat.png)
+
 ![Der Agent schlägt eine Änderung vor und wartet auf dein Ja](docs/ki-code.png)
+
+Kolk ist ein normales Windows-Programm in einer einzigen Datei. Es braucht keine PowerShell-Skripte.
 
 ## Installieren
 
@@ -110,7 +114,7 @@ Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und Ope
 
 ## In der Firma
 
-Keine Admin-Rechte zu brauchen heißt nicht, dass alles erlaubt ist. Manche Firmen sperren Programme aus dem Benutzerordner (AppLocker), PowerShell-Skripte oder USB-Sticks. Der Installer umgeht solche Sperren nicht, sondern meldet sie. Dann muss die IT den Ordner freigeben. Frag auch sonst vorher, ob lokale KI-Programme erlaubt sind.
+Keine Admin-Rechte zu brauchen heißt nicht, dass alles erlaubt ist. Manche Firmen sperren Programme aus dem Benutzerordner (AppLocker) oder USB-Sticks. Der Installer umgeht solche Sperren nicht, sondern meldet sie. Dann muss die IT den Ordner freigeben. Frag auch sonst vorher, ob lokale KI-Programme erlaubt sind.
 
 ### Proxy
 
@@ -125,15 +129,17 @@ Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auc
 
 Entfernen kannst du Kolk wie jedes Programm unter **Windows-Einstellungen > Apps**.
 
-Im Ordner `%LOCALAPPDATA%\Kolk` liegen außerdem `Kolk stoppen.cmd`, `Kolk aktualisieren.cmd` und `Kolk Code im Terminal.cmd`. Protokolle stehen in `logs`.
+`Kolk.exe` in `%LOCALAPPDATA%\Kolk` versteht auch die Befehle `chat`, `code`, `terminal`, `stop` und `deinstallieren`. **Kolk Code im Terminal** steht im Startmenü. Protokolle liegen in `logs`.
 
 Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, auf Wunsch mit `-Modell bolt` und `-Root "D:\Kolk"`. Das Protokoll liegt in `%TEMP%\Kolk-Setup.log`.
 
 ## Mitarbeiten
 
-`tools\setup-bauen.ps1` baut die Setup-Datei, mit `-Offline` die große. Der nötige Compiler gehört zu Windows. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
+Kolk ist in C# geschrieben, der Code liegt in `programm`. `python tools/bauen.py` baut die Setup-Datei, mit `--offline` auch die große. Du brauchst dafür Python und die kostenlosen Visual Studio Build Tools. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
 
-Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen und beide Modellquellen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien, `tests\proxy.py` Downloads über echte Testproxys, `tests\setup.ps1` eine echte Installation samt Deinstallation.
+Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation.
+
+Die Skripte in `scripts` bringen nur noch Installationen bis 2027.1.4 auf den neuen Stand.
 
 Fehler gefunden? [Issue öffnen](https://github.com/MouseWerk/kolk/issues), am besten mit Grafikkarte, RAM und dem Inhalt von `logs\server.log`.
 

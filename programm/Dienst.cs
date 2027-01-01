@@ -1,0 +1,165 @@
+// Startet und überwacht den lokalen KI-Server und den Coding-Agenten.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+
+namespace Kolk {
+    /// Eine Installation: Ordner, aktive Version und Zustand.
+    sealed class Root {
+        public readonly string Dir; public Root(string dir) { Dir = Path.GetFullPath(dir).TrimEnd('\\'); }
+        public static string Default => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kolk");
+        public string P(string rel) => Path.Combine(Dir, rel);
+        public string Exe => P("Kolk.exe");
+        public string Version => Util.ReadTrim(P(@"app\aktuell.txt"));
+        public bool Installed => Version != "" && File.Exists(Path.Combine(App, "install.json"));
+        public string App => P(@"app\" + Version);
+        public J Install { get { var j = J.Try(Path.Combine(App, "install.json")); if (j == null) throw new Exception("Kolk ist noch nicht installiert. Bitte zuerst das Setup starten."); return j; } }
+        public J State => J.Try(P(@"state\server.json"));
+        /// Der Schlüssel macht Sperren je Installation eindeutig, auch wenn mehrere Ordner benutzt werden.
+        public string Key { get { using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(Dir.ToLowerInvariant()))).Replace("-", "").Substring(0, 12); } }
+        public string LastFolder { get { string d = Util.ReadTrim(P(@"state\ordner.txt")); return d != "" && Directory.Exists(d) ? d : null; } set => Util.Write(P(@"state\ordner.txt"), value); }
+    }
+
+    static class Local {
+        static HttpWebRequest Req(int port, string path, int ms) { var r = (HttpWebRequest)WebRequest.Create($"http://127.0.0.1:{port}{path}"); r.Proxy = null; r.Timeout = r.ReadWriteTimeout = ms; return r; }
+        public static bool Ok(int port, string path) { try { using (var x = (HttpWebResponse)Req(port, path, 2500).GetResponse()) return x.StatusCode == HttpStatusCode.OK; } catch { return false; } }
+        public static J Call(int port, string path, J body = null, int seconds = 600) {
+            var r = Req(port, path, seconds * 1000);
+            if (body != null) { r.Method = "POST"; r.ContentType = "application/json"; var b = Encoding.UTF8.GetBytes(body.ToString()); using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length); }
+            using (var x = r.GetResponse()) using (var s = new StreamReader(x.GetResponseStream(), Encoding.UTF8)) return J.Parse(s.ReadToEnd());
+        }
+        public static int FreePort(int from, int to) { for (int p = from; p <= to; p++) try { var l = new TcpListener(IPAddress.Loopback, p); l.Start(); l.Stop(); return p; } catch (SocketException) { } throw new Exception($"Kein freier Port zwischen {from} und {to}."); }
+        /// Nur Prozesse aus dem eigenen Ordner, nie fremde mit gleichem Namen.
+        public static Process Ours(Root r, int id, string name) {
+            if (id == 0) return null;
+            try { var p = Process.GetProcessById(id); return p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase) && p.MainModule.FileName.StartsWith(r.Dir + "\\", StringComparison.OrdinalIgnoreCase) ? p : null; } catch { return null; }
+        }
+        // Ein Prozess kann sich im selben Moment selbst beenden, dann meldet Windows "Zugriff verweigert".
+        public static void Stop(Process p) { if (p == null) return; try { p.Kill(); } catch { } bool gone = true; try { gone = p.WaitForExit(15000); } catch { } if (!gone) throw new Exception("Der KI-Server lässt sich nicht beenden. Bitte den PC neu starten."); }
+    }
+
+    static class Server {
+        static string StopFile(Root r) => r.P(@"state\stop"); static string StateFile(Root r) => r.P(@"state\server.json"); static string TuneFile(Root r) => r.P(@"state\tuning.json");
+        public static void Forget(Root r) => Util.Del(TuneFile(r));
+        public static void Tune(Root r, string profile, bool draft) => J.Obj("level", 0, "draft", draft, "profile", profile).Save(TuneFile(r));
+        static Process Launch(Root r, J inst, Plan plan, int port, double ramGiB, int reserve) {
+            var p = inst["profile"]; string log = r.P(@"logs\server.log");
+            // Relative Pfade: so stören weder Leerzeichen noch Umlaute im Benutzernamen.
+            var a = new List<string> { "-m", "models/" + p["files"].List[0]["name"].S, "--alias", "ki", "--host", "127.0.0.1", "--port", "" + port, "-c", "" + plan.Ctx, "-np", "1", "--fit", "on", "--fit-target", "" + reserve,
+                "--cache-ram", "" + (int)Math.Min(4096, ramGiB * 1024 / 8), "--ctx-checkpoints", "8", "--cors-origins", "localhost", "--sleep-idle-seconds", "1200", "--offline", "--log-file", "logs/server.log" };
+            if (plan.CpuOnly) a.AddRange(new[] { "--device", "none" });
+            if (plan.Draft) a.AddRange(new[] { "--model-draft", "models/" + p["draft"]["name"].S, "-ngld", "99", "--spec-type", "draft-dflash", "--spec-draft-n-max", "8" });
+            if (p["effort"].S != "") a.AddRange(new[] { "--reasoning-effort", p["effort"].S });
+            if (File.Exists(log)) { Util.Del(log + ".alt"); File.Move(log, log + ".alt"); }
+            return Util.Start(r.P($@"runtime\{inst["runtimeDir"].S}\llama-server.exe"), a, r.Dir);
+        }
+        /// Läuft unsichtbar im Hintergrund. Stürzt der Server ab, startet er mit kleineren Werten neu.
+        public static void Supervise(Root r) {
+            using (var mutex = new Mutex(false, @"Local\Kolk-" + r.Key)) {
+                try { if (!mutex.WaitOne(0)) return; } catch (AbandonedMutexException) { }
+                int me = Process.GetCurrentProcess().Id; string stop = StopFile(r);
+                try {
+                    Util.Del(stop); var inst = r.Install; var prof = inst["profile"]; var hw = Hardware.Detect(); var t = J.Try(TuneFile(r)) ?? J.Obj("level", 0, "draft", true, "profile", "");
+                    if (t["profile"].S != prof["id"].S) { t.Set("level", 0); t.Set("profile", prof["id"].S); }
+                    Local.Stop(Local.Ours(r, r.State?["pid"].I ?? 0, "llama-server")); int port = Local.FreePort(18080, 18099), crashes = 0;
+                    while (!File.Exists(stop)) {
+                        var v = inst["runtime"].S == "cpu" ? new Vram() : Vram.Detect(r.P(@"runtime\" + inst["runtimeDir"].S)); var plan = Plan.Make(prof, v.Free, Hardware.FreeRamMiB(), t["level"].I, t["draft"].B);
+                        if (plan.GiveUp || crashes >= 10) throw new Exception("Das Modell passt nicht in den freien Speicher. Bitte andere Programme schließen oder in Kolk ein kleineres Modell wählen.");
+                        J.Obj("status", "laedt", "supervisor", me, "port", port, "ctx", plan.Ctx).Save(StateFile(r));
+                        using (var p = Launch(r, inst, plan, port, hw.RamGiB, 700 + v.Hidden)) {
+                            bool up = false; var end = DateTime.UtcNow.AddMinutes(15);
+                            while (!up && DateTime.UtcNow < end && !File.Exists(stop) && !p.WaitForExit(500)) up = Local.Ok(port, "/health");
+                            if (!up) Local.Stop(p);
+                            else {
+                                int ctx = plan.Ctx; try { ctx = Local.Call(port, "/props", null, 20)["default_generation_settings"]["n_ctx"].I; } catch { }
+                                t.Save(TuneFile(r)); bool tight = !plan.OnGpu && v.Total >= prof["gpuMiB"].N + 1200;
+                                J.Obj("status", "bereit", "supervisor", me, "pid", p.Id, "port", port, "ctx", ctx, "level", t["level"].I, "draft", plan.Draft, "knapp", tight, "model", prof["title"].S, "since", DateTime.Now.ToString("s")).Save(StateFile(r));
+                                var since = DateTime.UtcNow; while (!p.WaitForExit(700)) if (File.Exists(stop)) { Local.Stop(p); break; }
+                                if (!File.Exists(stop) && (DateTime.UtcNow - since).TotalMinutes > 60) crashes = 0;
+                            }
+                            if (File.Exists(stop)) break;
+                            crashes++; t.Set("level", t["level"].I + 1); t.Save(TuneFile(r));
+                            File.AppendAllText(r.P(@"logs\ueberwachung.log"), $"{DateTime.Now:s} Server beendet (Code {p.ExitCode}), neuer Versuch mit Stufe {t["level"].I}\r\n");
+                        }
+                        Thread.Sleep(1500);
+                    }
+                    Util.Del(StateFile(r));
+                } catch (Exception e) { J.Obj("status", "fehler", "supervisor", me, "message", e.Message).Save(StateFile(r)); }
+                finally { try { Util.Del(stop); } catch { } mutex.ReleaseMutex(); }
+            }
+        }
+        static J Ready(Root r) { var s = r.State; return s != null && s["status"].S == "bereit" && Local.Ours(r, s["pid"].I, "llama-server") != null && Local.Ok(s["port"].I, "/health") ? s : null; }
+        public static J Ensure(Root r) {
+            var s = Ready(r); if (s != null) return s; if (r.State?["status"].S == "fehler") Util.Del(StateFile(r));
+            Util.Start(r.Exe, new[] { "serve" }, r.Dir).Dispose(); var t0 = DateTime.UtcNow; bool seen = false;
+            while (true) {
+                Thread.Sleep(400); double sec = (DateTime.UtcNow - t0).TotalSeconds; s = r.State; if (s != null) seen = true;
+                if (s?["status"].S == "fehler") throw new Exception(s["message"].S); if ((s = Ready(r)) != null) return s;
+                if (!seen && sec > 60) throw new Exception("Der Hintergrunddienst startet nicht. Möglicherweise sperrt eine Firmenrichtlinie Programme aus dem Benutzerordner.");
+                if (sec > 1200) throw new Exception(@"Der KI-Server wurde nicht rechtzeitig bereit. Details: logs\server.log"); Work.Report("Modell wird in den Speicher geladen", Math.Min(95, sec * 4));
+            }
+        }
+        public static void Stop(Root r) {
+            var s = r.State; if (s == null) return; File.WriteAllText(StopFile(r), "1"); for (int i = 0; i < 60 && r.State != null && r.State["status"].S != "fehler"; i++) Thread.Sleep(300);
+            Local.Stop(Local.Ours(r, s["pid"].I, "llama-server")); Util.Del(StopFile(r)); Util.Del(StateFile(r));
+        }
+        public static double Measure(int port) {
+            double v = 0; // Erst ein kurzer Probelauf. Nur wenn der PC schnell genug ist, folgt die genauere Messung.
+            foreach (int n in new[] { 30, 300 }) {
+                v = Math.Round(Local.Call(port, "/v1/chat/completions", J.Obj("model", "ki", "max_tokens", n, "messages", J.Arr(J.Obj("role", "user", "content", "Schreibe eine Python-Klasse LRUCache mit get und put und erkläre sie danach in zwei Sätzen auf Deutsch."))))["timings"]["predicted_per_second"].N, 1); if (v < 10) break;
+            }
+            return v;
+        }
+    }
+
+    /// Richtet OpenCode so ein, dass es nur das lokale Modell benutzt, und startet es.
+    static class Agent {
+        static object Rule(string a, string r, string e) => J.Obj("action", a, "resource", r, "effect", e);
+        public static void Configure(Root r, J state, J prof) {
+            int ctx = state["ctx"].I, reply = Math.Min(16384, ctx / 4);
+            var model = J.Obj("name", prof["title"].S, "modelID", "ki", "capabilities", J.Obj("tools", true, "input", J.Arr("text"), "output", J.Arr("text")), "limit", J.Obj("context", ctx, "input", ctx - reply, "output", reply));
+            // Der automatische Sitzungstitel würde ein großes Modell lange blockieren, bevor die eigentliche Arbeit beginnt.
+            var agents = J.Obj("title", J.Obj("disabled", true));
+            if (prof["efforts"].List.Count > 0) { model.Set("variants", prof["efforts"].List.Select(x => J.Obj("id", x.S, "body", J.Obj("reasoning_effort", x.S)).V).ToArray()); agents.Set("compaction", J.Obj("model", "lokal/ki#low")); }
+            var perm = new List<object> { Rule("edit", "*", "ask"), Rule("shell", "*", "ask"), Rule("shell", "git status *", "allow"), Rule("shell", "git diff *", "allow"), Rule("shell", "git log *", "allow"), Rule("external_directory", "*", "ask"), Rule("webfetch", "*", "deny") };
+            // Helfer-Agenten brauchen ein eigenes Gedächtnis. Bei wenig Platz bremsen sie nur.
+            if (ctx < 65536) perm.Add(Rule("subagent", "*", "deny"));
+            var cfg = J.Obj("$schema", "https://opencode.ai/config.json", "model", "lokal/ki", "update", "disable", "websearch", false, "share", "disabled", "automations", false, "warming", false, "experimental", J.Obj("subagent_depth", 1),
+                "providers", J.Obj("lokal", J.Obj("name", "Kolk", "package", "@opencode/ai/providers/openai-compatible",
+                    // Ohne Grafikkarte kann das Einlesen großer Dateien lange dauern. Zu kurze Grenzen würden die Anfrage doppelt stellen.
+                    "settings", J.Obj("baseURL", $"http://127.0.0.1:{state["port"].I}/v1", "apiKey", "lokal", "headerTimeout", 3600000, "chunkTimeout", 3600000), "models", J.Obj("ki", model))),
+                "agents", agents, "policies", J.Arr(Rule("provider.use", "*", "deny"), Rule("provider.use", "lokal", "allow"), Rule("websearch.use", "*", "deny"), Rule("experimental.server.pair", "*", "deny")), "permissions", J.Arr(perm.ToArray()),
+                "compaction", J.Obj("auto", true, "background", false, "keep", J.Obj("tokens", Math.Min(15000, ctx / 8)), "buffer", "20%"), "tool_output", J.Obj("max_lines", 1500, "max_bytes", (int)Math.Min(51200, ctx * 0.6)));
+            string dir = r.P(@"agent-daten\config\opencode"), src = Path.Combine(r.App, "opencode"), cli = Path.Combine(dir, "cli.json"), md = Path.Combine(dir, "AGENTS.md"); Directory.CreateDirectory(dir); cfg.Save(Path.Combine(dir, "opencode.json"));
+            // Farbschema und Befehle kommen mit. Eine eigene cli.json bleibt unangetastet.
+            foreach (string sub in new[] { "themes", "commands" }) { Directory.CreateDirectory(Path.Combine(dir, sub)); foreach (string f in Directory.GetFiles(Path.Combine(src, sub))) File.Copy(f, Path.Combine(dir, sub, Path.GetFileName(f)), true); }
+            if (!File.Exists(cli)) File.Copy(Path.Combine(src, "cli.json"), cli);
+            if (!File.Exists(md)) Util.Write(md, "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.\nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.\nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.\n");
+        }
+        public static Dictionary<string, string> Env(Root r) {
+            string d = r.P("agent-daten"), no = Environment.GetEnvironmentVariable("NO_PROXY") ?? "";
+            return new Dictionary<string, string> { ["XDG_CONFIG_HOME"] = d + @"\config", ["XDG_DATA_HOME"] = d + @"\data", ["XDG_CACHE_HOME"] = d + @"\cache", ["XDG_STATE_HOME"] = d + @"\state", ["OPENCODE_DISABLE_MODELS_FETCH"] = "1", ["OPENCODE_DISABLE_AUTOUPDATE"] = "1",
+                ["OPENCODE_DISABLE_FREE_MODELS"] = "1", ["OPENCODE_DISABLE_CLAUDE_CODE"] = "1", ["NO_PROXY"] = string.Join(",", new[] { "127.0.0.1", "localhost" }.Concat(no.Split(',')).Where(x => x != "").Distinct()) };
+        }
+        static string Exe(Root r) => r.P($@"agent\{r.Install["agentDir"].S}\opencode.exe");
+        static string WinFile(Root r) => r.P(@"state\fenster.json");
+        static J Running(Root r) { var w = J.Try(WinFile(r)); return w != null && Local.Ours(r, w["pid"].I, "opencode") != null ? w : null; }
+        public static void Stop(Root r) { var w = Running(r); if (w != null) Local.Stop(Local.Ours(r, w["pid"].I, "opencode")); Util.Del(WinFile(r)); }
+        /// Die Oberfläche von OpenCode läuft nur auf 127.0.0.1 und ist mit einem zufälligen Passwort geschützt.
+        public static J Serve(Root r, string folder) {
+            var s = Server.Ensure(r); var w = Running(r); if (w != null && w["llm"].I == s["port"].I && w["ctx"].I == s["ctx"].I && w["folder"].S == folder) return w; Stop(r);
+            Work.Report("Oberfläche wird gestartet"); Configure(r, s, r.Install["profile"]); var b = new byte[24]; using (var g = RandomNumberGenerator.Create()) g.GetBytes(b); string pw = BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+            int port = Local.FreePort(18140, 18159); var env = Env(r); env["OPENCODE_SERVER_PASSWORD"] = pw; var p = Util.Start(Exe(r), new[] { "serve", "--hostname", "127.0.0.1", "--port", "" + port }, folder, true, env); var end = DateTime.UtcNow.AddSeconds(90);
+            while (!Local.Ok(port, "/")) { if (Work.Cancel || p.HasExited || DateTime.UtcNow > end) { Local.Stop(p); if (Work.Cancel) throw new Canceled(); throw new Exception("Die Oberfläche des Coding-Agenten startet nicht. \"Kolk Code im Terminal\" im Startmenü geht trotzdem."); } Thread.Sleep(200); }
+            w = J.Obj("pid", p.Id, "port", port, "password", pw, "llm", s["port"].I, "ctx", s["ctx"].I, "folder", folder); w.Save(WinFile(r)); return w;
+        }
+        public static void Terminal(Root r, string folder) { Configure(r, Server.Ensure(r), r.Install["profile"]); Util.Start(Exe(r), new[] { "--standalone" }, folder, false, Env(r)).Dispose(); }
+    }
+}
