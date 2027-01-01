@@ -1,6 +1,6 @@
 # Lizenzen der enthaltenen Programme und Modelle
 
-Dieses Repo enthält nur Skripte. Programme und Modelle werden von den Originalquellen geladen, und jede Datei wird per SHA-256 geprüft.
+Dieses Repo enthält nur Skripte, sie stehen unter der [MIT-Lizenz](LICENSE). Programme und Modelle werden von den Originalquellen geladen, und jede Datei wird per SHA-256 geprüft.
 
 | Teil | Lizenz | Quelle |
 |---|---|---|

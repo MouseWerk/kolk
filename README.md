@@ -122,4 +122,4 @@ Fehler gefunden? [Issue öffnen](https://github.com/MouseWerk/kolk/issues), am b
 
 ## Lizenzen
 
-Die Programme und Modelle haben eigene Lizenzen, sie stehen in [LIZENZEN.md](LIZENZEN.md).
+Kolk selbst steht unter der [MIT-Lizenz](LICENSE). Die Programme und Modelle, die es lädt, haben eigene Lizenzen, sie stehen in [LIZENZEN.md](LIZENZEN.md).
