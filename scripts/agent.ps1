@@ -11,7 +11,7 @@ function Write-AgentConfig([string]$Root, $State, $Profile) {
         warming = $false
         experimental = @{ subagent_depth = 1 }
         providers = @{ lokal = [ordered]@{
-                name = 'Lokale KI'; package = '@opencode/ai/providers/openai-compatible'
+                name = 'Kolk'; package = '@opencode/ai/providers/openai-compatible'
                 # Ohne Grafikkarte kann das Einlesen großer Dateien lange dauern. Zu kurze Grenzen würden die Anfrage doppelt stellen.
                 settings = @{ baseURL = "http://127.0.0.1:$($State.port)/v1"; apiKey = 'lokal'; headerTimeout = 3600000; chunkTimeout = 3600000 }
                 models = @{ ki = [ordered]@{
@@ -95,7 +95,7 @@ function Start-AgentWindow([string]$Root, [string]$AppDir, [string]$Folder, [boo
         try { $p = Start-Process (Join-Path $Root "agent\$($inst.agentDir)\opencode.exe") -ArgumentList 'serve', '--hostname', '127.0.0.1', '--port', $port -WorkingDirectory $Folder -WindowStyle Hidden -PassThru } finally { $env:OPENCODE_SERVER_PASSWORD = $null }
         $null = $p.Handle; $end = (Get-Date).AddSeconds(90)
         while (-not (Test-Page $port)) {
-            if ($p.HasExited -or (Get-Date) -gt $end) { Stop-Proc $p; throw 'Die Oberfläche des Coding-Agenten startet nicht. "KI Code im Terminal" geht trotzdem.' }
+            if ($p.HasExited -or (Get-Date) -gt $end) { Stop-Proc $p; throw 'Die Oberfläche des Coding-Agenten startet nicht. "Kolk Code im Terminal" geht trotzdem.' }
             Start-Sleep -Milliseconds 300
         }
         $w = [pscustomobject]@{ pid = $p.Id; port = $port; password = $pw; llm = $state.port; ctx = $state.ctx; folder = $Folder }

@@ -2,7 +2,7 @@
 import datetime, json, os, re, sys, urllib.request
 
 def get(url):
-    h = {"User-Agent": "lokale-ki"}
+    h = {"User-Agent": "kolk"}
     if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
         h["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60) as r:

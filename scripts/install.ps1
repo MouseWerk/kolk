@@ -26,16 +26,17 @@ function Test-Exe([string]$Exe, [string]$Arg) {
 }
 function New-Shortcuts([string]$Root) {
     $sh = New-Object -ComObject WScript.Shell
-    $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lokale KI'; $null = New-Item -ItemType Directory -Force $menu
+    $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kolk'; $null = New-Item -ItemType Directory -Force $menu
     $desk = [Environment]::GetFolderPath('Desktop')
-    $items = @(@('KI Chat', 'KI Chat.cmd', 'shell32.dll,13'), @('KI Code', 'KI Code.cmd', 'shell32.dll,2'), @('Lokale KI', 'Lokale KI.cmd', 'shell32.dll,15'))
+    $items = @(@('Kolk Chat', 'Kolk Chat.cmd', 'shell32.dll,13'), @('Kolk Code', 'Kolk Code.cmd', 'shell32.dll,2'), @('Kolk', 'Kolk.cmd', ''))
     foreach ($i in $items) { foreach ($d in $menu, $desk) {
-            $l = $sh.CreateShortcut((Join-Path $d "$($i[0]).lnk")); $l.TargetPath = Join-Path $Root $i[1]; $l.WorkingDirectory = $Root; $l.IconLocation = "$env:SystemRoot\System32\$($i[2])"; $l.WindowStyle = 7
-            if ($i[0] -eq 'KI Code') { $l.WindowStyle = 1 }
+            $l = $sh.CreateShortcut((Join-Path $d "$($i[0]).lnk")); $l.TargetPath = Join-Path $Root $i[1]; $l.WorkingDirectory = $Root; $l.IconLocation = if ($i[2]) { "$env:SystemRoot\System32\$($i[2])" } else { Join-Path $Root 'kolk.ico' }; $l.WindowStyle = 7
+            if ($i[0] -eq 'Kolk Code') { $l.WindowStyle = 1 }
             $l.Save() } }
 }
 function Write-Launchers([string]$Root) {
-    foreach ($x in @(@('KI Chat', 'chat'), @('KI Code', 'code'), @('KI Code im Terminal', 'terminal'), @('Lokale KI', 'verwaltung'), @('KI Stop', 'stop'), @('KI Update', 'update'), @('KI Deinstallieren', 'deinstallieren'))) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'kolk.ico') -Destination $Root -Force
+    foreach ($x in @(@('Kolk Chat', 'chat'), @('Kolk Code', 'code'), @('Kolk Code im Terminal', 'terminal'), @('Kolk', 'verwaltung'), @('Kolk stoppen', 'stop'), @('Kolk aktualisieren', 'update'), @('Kolk deinstallieren', 'deinstallieren'))) {
         $c = "@echo off`r`nsetlocal`r`nset /p V=<`"%~dp0app\aktuell.txt`"`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\%V%\scripts\ki.ps1`" $($x[1]) %*`r`n"
         [IO.File]::WriteAllText((Join-Path $Root "$($x[0]).cmd"), $c, [Text.Encoding]::ASCII)
     }
@@ -50,7 +51,7 @@ function Remove-Unused([string]$Root, [string[]]$KeepVersions) {
     foreach ($k in $dirs.Keys) { foreach ($e in @(Get-ChildItem (Join-Path $Root $k) -ErrorAction SilentlyContinue)) { if ($dirs[$k] -notcontains $e.Name -and $e.Name -notlike '*.part') { Remove-Item -LiteralPath $e.FullName -Recurse -Force } } }
     foreach ($e in @(Get-ChildItem (Join-Path $Root 'app') -Directory)) { if ($KeepVersions -notcontains $e.Name) { Remove-Item -LiteralPath $e.FullName -Recurse -Force } }
 }
-function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId = '', [bool]$Online = $true, [bool]$Shortcuts = $true) {
+function Install-Kolk([string]$Root, [string]$SourceDir, [string]$ProfileId = '', [bool]$Online = $true, [bool]$Shortcuts = $true) {
     $m = Read-Json (Join-Path $SourceDir 'manifest.json'); $pkg = Join-Path $SourceDir 'payload'; $Root = [IO.Path]::GetFullPath($Root)
     if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw "Dieser PC hat einen $($env:PROCESSOR_ARCHITECTURE)-Prozessor. Unterstützt wird bisher nur x64 (Intel/AMD)." }
     Report 'Hardware wird geprüft'; $hw = Get-Hardware

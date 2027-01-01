@@ -3,7 +3,7 @@ foreach ($f in 'lib', 'server', 'agent', 'install') { . (Join-Path $PSScriptRoot
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sh="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
- Title="Lokale KI" Width="1040" Height="690" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanMinimize" Background="#001D33" FontFamily="Segoe UI" FontSize="14" Foreground="#F2F7FB" UseLayoutRounding="True" SnapsToDevicePixels="True">
+ Title="Kolk" Width="1040" Height="690" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanMinimize" Background="#001D33" FontFamily="Segoe UI" FontSize="14" Foreground="#F2F7FB" UseLayoutRounding="True" SnapsToDevicePixels="True">
  <sh:WindowChrome.WindowChrome><sh:WindowChrome CaptionHeight="52" CornerRadius="0" GlassFrameThickness="0,0,0,1" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/></sh:WindowChrome.WindowChrome>
  <Window.Resources>
   <FontFamily x:Key="Ico">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -30,12 +30,12 @@ $xaml = @'
  </Window.Resources>
  <Grid><Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition/></Grid.RowDefinitions>
   <DockPanel Margin="40,0,10,0"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="Min" Style="{StaticResource Cap}" Content="&#xE921;" ToolTip="Minimieren"/><Button x:Name="Close" Style="{StaticResource Cap}" Content="&#xE8BB;" ToolTip="Schließen"/></StackPanel>
-   <TextBlock Text="Lokale KI" FontWeight="SemiBold" VerticalAlignment="Center"/><TextBlock x:Name="Ver" Foreground="#7FA3BD" FontSize="12.5" VerticalAlignment="Center" Margin="12,1,0,0"/>
+   <Image x:Name="Logo" Width="24" Height="24" Margin="0,0,11,0" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Text="Kolk" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/><TextBlock x:Name="Ver" Foreground="#7FA3BD" FontSize="12.5" VerticalAlignment="Center" Margin="12,1,0,0"/>
    <StackPanel x:Name="Steps" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,0"><TextBlock x:Name="S1" Style="{StaticResource S}" Text="1  Dein PC"/><TextBlock x:Name="S2" Style="{StaticResource S}" Text="2  Installation"/><TextBlock x:Name="S3" Style="{StaticResource S}" Text="3  Loslegen"/></StackPanel></DockPanel>
 
   <Grid Grid.Row="1" Margin="40,18,40,32">
    <DockPanel x:Name="P1" Visibility="Collapsed">
-    <StackPanel DockPanel.Dock="Top"><TextBlock x:Name="SetH" Style="{StaticResource H}" Text="KI auf diesem PC einrichten"/>
+    <StackPanel DockPanel.Dock="Top"><TextBlock x:Name="SetH" Style="{StaticResource H}" Text="Kolk einrichten"/>
      <Grid Margin="0,20,0,22"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <StackPanel><TextBlock Style="{StaticResource L}" Text="Grafikkarte"/><TextBlock x:Name="HwGpu" Style="{StaticResource V}"/></StackPanel>
       <StackPanel Grid.Column="1" Margin="18,0"><TextBlock Style="{StaticResource L}" Text="Arbeitsspeicher"/><TextBlock x:Name="HwRam" Style="{StaticResource V}"/></StackPanel>
@@ -60,8 +60,8 @@ $xaml = @'
    <DockPanel x:Name="P3" Visibility="Collapsed">
     <StackPanel DockPanel.Dock="Top"><TextBlock x:Name="DoneH" Style="{StaticResource H}"/><TextBlock x:Name="DoneP" Style="{StaticResource P}" Margin="0,8,0,0"/>
      <Grid Margin="0,28,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="7*"/></Grid.ColumnDefinitions>
-      <Button x:Name="Chat" Style="{StaticResource Tile}"><DockPanel Height="144"><TextBlock DockPanel.Dock="Top" Style="{StaticResource Ic}" Text="&#xE8BD;" FontSize="34"/><StackPanel VerticalAlignment="Bottom"><TextBlock Text="KI Chat" FontSize="23" FontWeight="SemiBold"/><TextBlock Style="{StaticResource P}" Text="Fragen stellen, Texte schreiben" Margin="0,4,0,0"/></StackPanel></DockPanel></Button>
-      <Button x:Name="Code" Grid.Column="2" Style="{StaticResource Tile}" Background="#1873B6"><DockPanel Height="144"><TextBlock DockPanel.Dock="Top" Style="{StaticResource Ic}" Foreground="White" Text="&#xE943;" FontSize="34"/><StackPanel VerticalAlignment="Bottom"><TextBlock Text="KI Code" FontSize="23" FontWeight="SemiBold"/><TextBlock x:Name="Proj" Style="{StaticResource P}" Foreground="#E3F1FB" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/></StackPanel></DockPanel></Button></Grid>
+      <Button x:Name="Chat" Style="{StaticResource Tile}"><DockPanel Height="144"><TextBlock DockPanel.Dock="Top" Style="{StaticResource Ic}" Text="&#xE8BD;" FontSize="34"/><StackPanel VerticalAlignment="Bottom"><TextBlock Text="Chat" FontSize="23" FontWeight="SemiBold"/><TextBlock Style="{StaticResource P}" Text="Fragen stellen, Texte schreiben" Margin="0,4,0,0"/></StackPanel></DockPanel></Button>
+      <Button x:Name="Code" Grid.Column="2" Style="{StaticResource Tile}" Background="#1873B6"><DockPanel Height="144"><TextBlock DockPanel.Dock="Top" Style="{StaticResource Ic}" Foreground="White" Text="&#xE943;" FontSize="34"/><StackPanel VerticalAlignment="Bottom"><TextBlock Text="Code" FontSize="23" FontWeight="SemiBold"/><TextBlock x:Name="Proj" Style="{StaticResource P}" Foreground="#E3F1FB" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/></StackPanel></DockPanel></Button></Grid>
      <DockPanel Margin="0,12,0,0" LastChildFill="False"><Button x:Name="Folder" DockPanel.Dock="Right" Content="Anderen Projektordner wählen" Background="Transparent" Foreground="#7CC4F5" Padding="10,6"/></DockPanel>
      <Grid Margin="0,14,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="3.5*"/><ColumnDefinition Width="3.5*"/></Grid.ColumnDefinitions>
       <StackPanel><TextBlock Style="{StaticResource L}" Text="Modell"/><TextBlock x:Name="RModel" Style="{StaticResource V}"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Style="{StaticResource L}" Text="Tempo"/><TextBlock x:Name="RSpeed" Style="{StaticResource V}"/></StackPanel><StackPanel Grid.Column="3"><TextBlock Style="{StaticResource L}" Text="Gedächtnis"/><TextBlock x:Name="RCtx" Style="{StaticResource V}"/></StackPanel></Grid></StackPanel>
@@ -71,6 +71,8 @@ $xaml = @'
 $w = [Windows.Markup.XamlReader]::Parse($xaml); $ui = @{}
 foreach ($m in [regex]::Matches($xaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; if ($n -notin 'b', 'h', 'o', 'd' -and $n -notlike 'PART_*') { $ui[$n] = $w.FindName($n) } }
 $global:KI.Console = $false
+$ico = Join-Path $PSScriptRoot 'kolk.ico'; $w.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$ico)
+$ui.Logo.Source = @([Windows.Media.Imaging.BitmapDecoder]::Create([Uri]$ico, 'None', 'OnLoad').Frames | Sort-Object PixelWidth)[-1]
 $script:man = Read-Json (Join-Path $SourceDir 'manifest.json'); $script:job = $null; $script:hw = $null; $script:app = $SourceDir
 $ui.Ver.Text = "Version $($man.version)"; $ui.Path.Text = $Root
 Restore-Proxy $Root; if ($env:HTTPS_PROXY) { $ui.Proxy.Text = Hide-ProxyLogin $env:HTTPS_PROXY }; $script:proxyShown = $ui.Proxy.Text
@@ -146,7 +148,7 @@ function Show-Project { $d = Get-LastFolder $script:Root; $ui.Proj.Text = if ($d
 function Show-Done($i, [bool]$Managing) {
     $ui.RModel.Text = $i.Model; $ui.RSpeed.Text = "$('{0:N0}' -f [double]$i.Speed) Token pro Sekunde"; $ui.RCtx.Text = "$('{0:N0}' -f [int]$i.Ctx) Token"
     $ui.DoneH.Text = if ($Managing) { 'Was möchtest du machen?' } else { 'Deine KI ist bereit' }
-    $ui.DoneP.Text = if ($Managing) { 'Alles läuft nur auf diesem PC.' } else { 'Auf dem Desktop findest du jetzt "Lokale KI", "KI Chat" und "KI Code".' }
+    $ui.DoneP.Text = if ($Managing) { 'Alles läuft nur auf diesem PC.' } else { 'Auf dem Desktop findest du jetzt "Kolk", "Kolk Chat" und "Kolk Code".' }
     $ui.Manage.Visibility = if ($Managing) { 'Visible' } else { 'Collapsed' }; Show-Project; Show-Page 3
 }
 function Show-Manage {
@@ -155,7 +157,7 @@ function Show-Manage {
 }
 function Start-Install([string]$Src, [string]$Id, [string]$Title, [bool]$Managing) {
     $script:Root = $ui.Path.Text.Trim(); $script:mng = $Managing
-    Start-Job2 $Title 'Install-LokaleKI $R $Src $Id $Net $Links' @{ R = $script:Root; Src = $Src; Id = $Id; Net = -not $Offline; Links = -not $AutoTest } { param($r) $script:app = Join-Path $r.Root "app\$($r.Version)"; if ($script:mng) { Show-Manage } else { Show-Done $r $false } } 'Du kannst nebenbei weiterarbeiten. Ein abgebrochener Download geht später an derselben Stelle weiter.'
+    Start-Job2 $Title 'Install-Kolk $R $Src $Id $Net $Links' @{ R = $script:Root; Src = $Src; Id = $Id; Net = -not $Offline; Links = -not $AutoTest } { param($r) $script:app = Join-Path $r.Root "app\$($r.Version)"; if ($script:mng) { Show-Manage } else { Show-Done $r $false } } 'Du kannst nebenbei weiterarbeiten. Ein abgebrochener Download geht später an derselben Stelle weiter.'
 }
 $ui.Go.Add_Click({
         $t = $ui.Path.Text.Trim(); if (-not [IO.Path]::IsPathRooted($t)) { $ui.Err1.Text = 'Bitte einen vollständigen Ordnerpfad angeben.'; return }
@@ -166,18 +168,23 @@ $ui.Go.Add_Click({
         }
         $ui.Err1.Text = ''; Start-Install $(if ($Mode -eq 'manage') { $script:app } else { $SourceDir }) $ui.Model.SelectedItem.Tag.id 'Installation läuft' ($Mode -eq 'manage')
     })
-$ui.Browse.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $ui.Path.Text = Join-Path $d.SelectedPath 'LokaleKI' } })
+$ui.Browse.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $ui.Path.Text = Join-Path $d.SelectedPath 'Kolk' } })
 $ui.Stop.Add_Click({ $global:KI.Cancel = $true; $ui.Stop.IsEnabled = $false })
 $ui.Back.Add_Click({ if ($Mode -eq 'manage') { Show-Manage } elseif ($script:app -and (Test-Path (Join-Path $script:app 'install.json'))) { Show-Home } else { Show-Page 1 } })
 $ui.Close.Add_Click({ $w.Close() })
 # Start direkt aus dem Fenster, ohne Konsole. Danach geht es zurück zur Startseite.
-function Show-Home { if ($Mode -eq 'manage') { Show-Manage } else { Show-Page 3; Show-Project } }
+function Show-Home {
+    if ($Mode -eq 'manage') { Show-Manage } else { Show-Page 3; Show-Project }
+    # Belegen andere Programme so viel Grafikspeicher, dass das Modell nicht mehr ganz auf die Karte passt, wird es langsam. Das soll man sehen.
+    $st = Get-State $script:Root
+    if ($st -and $st.knapp) { $ui.DoneP.Text = 'Andere Programme belegen gerade viel Grafikspeicher, deshalb läuft die KI langsamer. Schließe sie und klicke auf "Speicher freigeben", dann startet sie wieder mit voller Leistung.' }
+}
 function Open-Code([string]$Dir) {
     if (-not $Dir) { $Dir = Select-Folder; if (-not $Dir) { return } }
     Write-Text (Join-Path $script:Root 'state\ordner.txt') $Dir
-    Start-Job2 'KI Code wird gestartet' 'Start-AgentWindow $R $A $D' @{ R = $script:Root; A = $script:app; D = $Dir } { Show-Home } 'Beim ersten Mal lädt das Modell in den Speicher. Das dauert meist unter einer Minute.'
+    Start-Job2 'Kolk Code wird gestartet' 'Start-AgentWindow $R $A $D' @{ R = $script:Root; A = $script:app; D = $Dir } { Show-Home } 'Beim ersten Mal lädt das Modell in den Speicher. Das dauert meist unter einer Minute.'
 }
-$ui.Chat.Add_Click({ Start-Job2 'KI Chat wird gestartet' '(Confirm-Server $R $A).port' @{ R = $script:Root; A = $script:app } { param($port) if ($AutoTest) { $script:port = $port } else { Start-Process "http://127.0.0.1:$port/" }; Show-Home } 'Beim ersten Mal lädt das Modell in den Speicher. Das dauert meist unter einer Minute.' })
+$ui.Chat.Add_Click({ Start-Job2 'Kolk Chat wird gestartet' '(Confirm-Server $R $A).port' @{ R = $script:Root; A = $script:app } { param($port) if ($AutoTest) { $script:port = $port } else { Start-Process "http://127.0.0.1:$port/" }; Show-Home } 'Beim ersten Mal lädt das Modell in den Speicher. Das dauert meist unter einer Minute.' })
 $ui.Code.Add_Click({ Open-Code (Get-LastFolder $script:Root) }); $ui.Folder.Add_Click({ Open-Code '' }); $ui.Min.Add_Click({ $w.WindowState = 'Minimized' })
 $ui.Free.Add_Click({ Start-Job2 'Speicher wird freigegeben' 'Stop-AgentWindow $R; Stop-Server $R' @{ R = $script:Root } { Show-Manage } })
 $ui.Tune.Add_Click({ Start-Job2 'Neue Anpassung' 'Stop-AgentWindow $R; Stop-Server $R; $t = Join-Path $R "state\tuning.json"; if (Test-Path $t) { Remove-Item $t }; $s = Confirm-Server $R $A; $i = Get-Install $A; $i | Add-Member speed (Measure-Speed $s.port) -Force; $i | Add-Member ctx $s.ctx -Force; Write-Json "$A\install.json" $i' @{ R = $script:Root; A = $script:app } { Show-Manage } })

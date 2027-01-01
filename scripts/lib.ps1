@@ -22,7 +22,7 @@ function Write-Text([string]$Path, [string]$Text) {
 }
 function Write-Json([string]$Path, $Object) { Write-Text $Path ($Object | ConvertTo-Json -Depth 20) }
 function Get-Manifest { Read-Json (Join-Path $script:AppDir 'manifest.json') }
-function Get-DefaultRoot { Join-Path $env:LOCALAPPDATA 'LokaleKI' }
+function Get-DefaultRoot { Join-Path $env:LOCALAPPDATA 'Kolk' }
 
 # ---------------------------------------------------------------- Hardware
 function Get-Hardware {
@@ -148,7 +148,7 @@ function Get-FreeVram([string]$RuntimeDir) {
     } elseif ($seen) {
         try { $used = (Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | Measure-Object DedicatedUsage -Maximum).Maximum / 1MB; if ($used -lt $total) { $real = $total - $used } } catch { }
     }
-    return [pscustomobject]@{ Free = [int][math]::Max(0, [math]::Min($seen, $real)); Hidden = [int][math]::Max(0, $seen - $real) }
+    return [pscustomobject]@{ Free = [int][math]::Max(0, [math]::Min($seen, $real)); Hidden = [int][math]::Max(0, $seen - $real); Total = $total }
 }
 
 # ---------------------------------------------------------------- Dateien beschaffen

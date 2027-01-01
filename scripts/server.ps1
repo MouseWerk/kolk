@@ -57,7 +57,7 @@ function Wait-Healthy($Proc, [int]$Port, [string]$StopFile, [int]$Seconds = 900)
 # Läuft unsichtbar im Hintergrund. Stürzt der Server ab, startet er mit kleineren Werten neu.
 function Start-Supervisor([string]$Root, [string]$AppDir) {
     $id = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Root.ToLower()))).Replace('-', '').Substring(0, 12)
-    $mutex = New-Object Threading.Mutex($false, "Local\LokaleKI-$id")
+    $mutex = New-Object Threading.Mutex($false, "Local\Kolk-$id")
     try { if (-not $mutex.WaitOne(0)) { return } } catch [Threading.AbandonedMutexException] { }
     $stateFile = Join-Path $Root 'state\server.json'; $tuneFile = Join-Path $Root 'state\tuning.json'; $stop = Join-Path $Root 'state\stop'
     try {
@@ -67,7 +67,7 @@ function Start-Supervisor([string]$Root, [string]$AppDir) {
         $old = Get-State $Root; if ($old) { $op = Get-OurProcess $Root $old.pid; Stop-Proc $op }
         $port = Get-FreePort; $crashes = 0
         while (-not (Test-Path $stop)) {
-            $vram = if ($inst.runtime -eq 'cpu') { [pscustomobject]@{ Free = 0; Hidden = 0 } } else { Get-FreeVram (Join-Path $Root "runtime\$($inst.runtimeDir)") }
+            $vram = if ($inst.runtime -eq 'cpu') { [pscustomobject]@{ Free = 0; Hidden = 0; Total = 0 } } else { Get-FreeVram (Join-Path $Root "runtime\$($inst.runtimeDir)") }
             $plan = Get-LaunchPlan $inst.profile $vram.Free (Get-FreeRamMiB) $tune.level $tune.draft
             if ($plan.GiveUp -or $crashes -ge 10) {
                 Write-Json $stateFile @{ status = 'fehler'; supervisor = $PID; message = 'Das Modell passt nicht in den freien Speicher. Bitte andere Programme schließen oder im Assistenten ein kleineres Modell wählen.' }; return
@@ -77,7 +77,7 @@ function Start-Supervisor([string]$Root, [string]$AppDir) {
             if (Wait-Healthy $p $port $stop) {
                 $ctx = $plan.Ctx; try { $ctx = [int](Invoke-Local $port '/props' $null 20).default_generation_settings.n_ctx } catch { }
                 Write-Json $tuneFile $tune
-                Write-Json $stateFile @{ status = 'bereit'; supervisor = $PID; pid = $p.Id; port = $port; ctx = $ctx; level = $tune.level; draft = $plan.Draft; model = $inst.profile.title; since = (Get-Date).ToString('s') }
+                Write-Json $stateFile @{ status = 'bereit'; supervisor = $PID; pid = $p.Id; port = $port; ctx = $ctx; level = $tune.level; draft = $plan.Draft; knapp = (-not $plan.OnGpu -and $vram.Total -ge $inst.profile.gpuMiB + 1200); model = $inst.profile.title; since = (Get-Date).ToString('s') }
                 $up = Get-Date
                 while (-not $p.WaitForExit(1000)) { if (Test-Path $stop) { Stop-Proc $p; break } }
                 if (Test-Path $stop) { break }

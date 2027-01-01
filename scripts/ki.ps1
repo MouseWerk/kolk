@@ -6,7 +6,7 @@ if (-not $Root) { $Root = if (Test-Path (Join-Path $AppDir '..\aktuell.txt')) { 
 $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\')
 function Show-Result($r) {
     Write-Host ''; Write-Host "Fertig: $($r.Model)" -ForegroundColor Cyan
-    Write-Host "  Kontext $($r.Ctx) Token, $($r.Speed) Token/s, Laufzeit $($r.Runtime)"; Write-Host "  Ordner: $($r.Root)"; Write-Host '  Start über "KI Chat" oder "KI Code" auf dem Desktop.'
+    Write-Host "  Kontext $($r.Ctx) Token, $($r.Speed) Token/s, Laufzeit $($r.Runtime)"; Write-Host "  Ordner: $($r.Root)"; Write-Host '  Start über "Kolk Chat" oder "Kolk Code" auf dem Desktop.'
 }
 try {
     Set-Proxy $Proxy
@@ -17,7 +17,7 @@ try {
                 try { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode install -Root $Root -SourceDir $AppDir -Offline:$Offline; return }
                 catch { Write-Host "Das Fenster lässt sich hier nicht öffnen, weiter im Textmodus. ($($_.Exception.Message))" -ForegroundColor Yellow }
             }
-            Show-Result (Install-LokaleKI $Root $AppDir $Modell (-not $Offline) (-not $OhneVerknuepfungen))
+            Show-Result (Install-Kolk $Root $AppDir $Modell (-not $Offline) (-not $OhneVerknuepfungen))
         }
         'verwaltung' { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode manage -Root $Root -SourceDir $AppDir }
         'chat' { $s = Confirm-Server $Root $AppDir; Start-Process "http://127.0.0.1:$($s.port)/" }
@@ -54,8 +54,8 @@ try {
             if ((Read-Host 'Zum Löschen LOESCHEN eingeben') -ne 'LOESCHEN') { return }
             Stop-AgentWindow $Root; Stop-Server $Root; Set-Location $env:TEMP
             if (-not $OhneVerknuepfungen) {
-                $m = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lokale KI'; if (Test-Path $m) { Remove-Item -LiteralPath $m -Recurse }
-                foreach ($n in 'Lokale KI', 'KI Chat', 'KI Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
+                $m = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kolk'; if (Test-Path $m) { Remove-Item -LiteralPath $m -Recurse }
+                foreach ($n in 'Kolk', 'Kolk Chat', 'Kolk Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
             }
             Remove-Item -LiteralPath $Root -Recurse -Force; Write-Host 'Entfernt.'
         }

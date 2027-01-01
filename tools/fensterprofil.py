@@ -1,4 +1,4 @@
-"""Erzeugt opencode/fenster: ein leeres Browserprofil, in dem für KI Code schon das dunkelblaue Thema gewählt ist.
+"""Erzeugt opencode/fenster: ein leeres Browserprofil, in dem für Kolk Code schon das dunkelblaue Thema gewählt ist.
 Aufruf: python tools/fensterprofil.py   (braucht Edge oder Chrome, die Ports 18140 bis 18159 müssen frei sein)"""
 import http.server, json, os, pathlib, shutil, subprocess, tempfile, threading, time
 
