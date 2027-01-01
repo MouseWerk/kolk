@@ -5,7 +5,7 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 if (-not $Root) { $Root = if (Test-Path (Join-Path $AppDir '..\aktuell.txt')) { Split-Path -Parent (Split-Path -Parent $AppDir) } else { Get-DefaultRoot } }
 $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\')
 function Show-Result($r) {
-    Write-Host ''; Write-Host "Fertig: $($r.Model)" -ForegroundColor Green
+    Write-Host ''; Write-Host "Fertig: $($r.Model)" -ForegroundColor Cyan
     Write-Host "  Kontext $($r.Ctx) Token, $($r.Speed) Token/s, Laufzeit $($r.Runtime)"; Write-Host "  Ordner: $($r.Root)"; Write-Host '  Start über "KI Chat" oder "KI Code" auf dem Desktop.'
 }
 try {

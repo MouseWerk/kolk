@@ -26,5 +26,5 @@ try {
                 $src = Get-Asset $f (Join-Path $AppDir 'payload\models') '' $m; Split-Asset $src $f "$Ziel\payload\models" $m.partSize
             } else { $null = Get-Asset $f "$Ziel\payload\models" (Join-Path $AppDir 'payload\models') $m }
         } }
-    Write-Host "`n`nFertig: $Ziel" -ForegroundColor Green; Write-Host 'Auf dem Firmen-PC in diesem Ordner "Installieren.cmd" starten. Internet ist dort nicht nötig.'
+    Write-Host "`n`nFertig: $Ziel" -ForegroundColor Cyan; Write-Host 'Auf dem Firmen-PC in diesem Ordner "Installieren.cmd" starten. Internet ist dort nicht nötig.'
 } catch { Write-Host "`nFehler: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }

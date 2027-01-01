@@ -3,21 +3,21 @@ foreach ($f in 'lib', 'server', 'agent', 'install') { . (Join-Path $PSScriptRoot
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Lokale KI" Width="860" Height="600" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="#F4F6F5" FontFamily="Segoe UI" FontSize="14" Foreground="#1C2B2A" UseLayoutRounding="True">
+ Title="Lokale KI" Width="860" Height="600" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="#F4F6F8" FontFamily="Segoe UI" FontSize="14" Foreground="#1B2733" UseLayoutRounding="True">
  <Window.Resources>
-  <Style TargetType="Button"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#1C2B2A"/><Setter Property="Padding" Value="20,10"/><Setter Property="BorderBrush" Value="#C6D1CE"/><Setter Property="Cursor" Value="Hand"/>
+  <Style TargetType="Button"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#1B2733"/><Setter Property="Padding" Value="20,10"/><Setter Property="BorderBrush" Value="#C5D0D9"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
     <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.86"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#E0912F"/><Setter TargetName="b" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-  <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#0F6B5E"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#0F6B5E"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#00406E"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#00406E"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   <Style x:Key="H" TargetType="TextBlock"><Setter Property="FontSize" Value="27"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
-  <Style x:Key="P" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#4C5F5C"/><Setter Property="LineHeight" Value="21"/></Style>
-  <Style x:Key="L" TargetType="TextBlock"><Setter Property="Foreground" Value="#5A6D6A"/><Setter Property="Width" Value="130"/></Style>
-  <Style x:Key="S" TargetType="TextBlock"><Setter Property="Foreground" Value="#9CC4BC"/><Setter Property="Margin" Value="0,0,0,16"/><Setter Property="FontSize" Value="15"/></Style>
+  <Style x:Key="P" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#4A5A68"/><Setter Property="LineHeight" Value="21"/></Style>
+  <Style x:Key="L" TargetType="TextBlock"><Setter Property="Foreground" Value="#586876"/><Setter Property="Width" Value="130"/></Style>
+  <Style x:Key="S" TargetType="TextBlock"><Setter Property="Foreground" Value="#9DC3DE"/><Setter Property="Margin" Value="0,0,0,16"/><Setter Property="FontSize" Value="15"/></Style>
  </Window.Resources>
  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <Border Background="#123F39"><DockPanel Margin="28,34,20,24">
+  <Border Background="#003358"><DockPanel Margin="28,34,20,24">
     <TextBlock DockPanel.Dock="Top" Text="Lokale KI" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,34"/>
-    <TextBlock DockPanel.Dock="Bottom" x:Name="Ver" Foreground="#9CC4BC" FontSize="12" TextWrapping="Wrap"/>
+    <TextBlock DockPanel.Dock="Bottom" x:Name="Ver" Foreground="#9DC3DE" FontSize="12" TextWrapping="Wrap"/>
     <StackPanel x:Name="Steps"><TextBlock x:Name="S1" Style="{StaticResource S}" Text="Dein PC"/><TextBlock x:Name="S2" Style="{StaticResource S}" Text="Installation"/><TextBlock x:Name="S3" Style="{StaticResource S}" Text="Loslegen"/></StackPanel>
   </DockPanel></Border>
   <Grid Grid.Column="1" Margin="38,34,38,28">
@@ -35,7 +35,7 @@ $xaml = @'
     <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Right"><Button x:Name="Go" Style="{StaticResource Main}" Content="Installieren"/></StackPanel></DockPanel>
    <DockPanel x:Name="P2" Visibility="Collapsed">
     <StackPanel DockPanel.Dock="Top"><TextBlock x:Name="WorkH" Style="{StaticResource H}" Text="Installation läuft"/><TextBlock x:Name="WorkP" Style="{StaticResource P}" Text="Du kannst nebenbei weiterarbeiten. Ein abgebrochener Download geht später an derselben Stelle weiter."/>
-     <ProgressBar x:Name="Bar" Height="12" Margin="0,46,0,14" Foreground="#0F6B5E" Background="#DCE5E2" BorderThickness="0"/><TextBlock x:Name="Now" TextWrapping="Wrap"/>
+     <ProgressBar x:Name="Bar" Height="12" Margin="0,46,0,14" Foreground="#00406E" Background="#DAE3EA" BorderThickness="0"/><TextBlock x:Name="Now" TextWrapping="Wrap"/>
      <TextBox x:Name="ErrBox" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="230" VerticalScrollBarVisibility="Auto" Margin="0,18,0,0" Padding="12" Background="#FCF0ED" BorderBrush="#E2B3A8" Foreground="#7C2415"/></StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Right"><Button x:Name="Back" Content="Zurück" Visibility="Collapsed"/><Button x:Name="Stop" Content="Abbrechen"/></StackPanel></DockPanel>
    <DockPanel x:Name="P3" Visibility="Collapsed">
@@ -55,7 +55,7 @@ $global:KI.Console = $false
 $script:man = Read-Json (Join-Path $SourceDir 'manifest.json'); $script:job = $null; $script:hw = $null; $script:app = $SourceDir
 $ui.Ver.Text = "Version $($man.version)"; $ui.Path.Text = $Root
 function Show-Page([int]$n) {
-    foreach ($i in 1..3) { $ui["P$i"].Visibility = if ($i -eq $n) { 'Visible' } else { 'Collapsed' }; $ui["S$i"].Foreground = if ($i -eq $n) { '#FFFFFF' } else { '#9CC4BC' }; $ui["S$i"].FontWeight = if ($i -eq $n) { 'SemiBold' } else { 'Normal' } }
+    foreach ($i in 1..3) { $ui["P$i"].Visibility = if ($i -eq $n) { 'Visible' } else { 'Collapsed' }; $ui["S$i"].Foreground = if ($i -eq $n) { '#FFFFFF' } else { '#9DC3DE' }; $ui["S$i"].FontWeight = if ($i -eq $n) { 'SemiBold' } else { 'Normal' } }
 }
 function Show-Setup {
     if (-not $script:hw) { $script:hw = Get-Hardware }
