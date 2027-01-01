@@ -29,18 +29,18 @@ function Stop-Proc($P) {
     try { $P.Kill() } catch { }
     try { if (-not $P.WaitForExit(15000)) { throw 'Der KI-Server lässt sich nicht beenden. Bitte den PC neu starten.' } } catch [InvalidOperationException] { } catch [ComponentModel.Win32Exception] { }
 }
-function Get-FreePort {
-    foreach ($p in 18080..18099) { try { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $p); $l.Start(); $l.Stop(); return $p } catch { } }
-    throw 'Kein freier Port zwischen 18080 und 18099.'
+function Get-FreePort([int]$From = 18080, [int]$To = 18099) {
+    foreach ($p in $From..$To) { try { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $p); $l.Start(); $l.Stop(); return $p } catch { } }
+    throw "Kein freier Port zwischen $From und $To."
 }
 function Get-Install([string]$AppDir) {
     $f = Join-Path $AppDir 'install.json'; if (-not (Test-Path $f)) { throw 'Noch nicht installiert. Bitte zuerst "Installieren.cmd" starten.' }
     Read-Json $f
 }
-function Start-Llama([string]$Root, $Install, $Plan, [int]$Port, [int]$RamGiB, [string]$LogName) {
+function Start-Llama([string]$Root, $Install, $Plan, [int]$Port, [int]$RamGiB, [string]$LogName, [int]$Reserve = 700) {
     # Relative Pfade: so stören weder Leerzeichen noch Umlaute im Benutzernamen.
     $a = @('-m', "models/$($Install.profile.files[0].name)", '--alias', 'ki', '--host', '127.0.0.1', '--port', $Port, '-c', $Plan.Ctx, '-np', 1,
-        '--fit', 'on', '--fit-target', 700, '--cache-ram', [int][math]::Min(4096, $RamGiB * 1024 / 8), '--ctx-checkpoints', 8,
+        '--fit', 'on', '--fit-target', $Reserve, '--cache-ram', [int][math]::Min(4096, $RamGiB * 1024 / 8), '--ctx-checkpoints', 8,
         '--cors-origins', 'localhost', '--sleep-idle-seconds', 1200, '--offline', '--log-file', "logs/$LogName")
     if ($Plan.CpuOnly) { $a += '--device', 'none' }
     if ($Plan.Draft) { $a += '--model-draft', "models/$($Install.profile.draft.name)", '-ngld', 99, '--spec-type', 'draft-dflash', '--spec-draft-n-max', 8 }
@@ -67,13 +67,13 @@ function Start-Supervisor([string]$Root, [string]$AppDir) {
         $old = Get-State $Root; if ($old) { $op = Get-OurProcess $Root $old.pid; Stop-Proc $op }
         $port = Get-FreePort; $crashes = 0
         while (-not (Test-Path $stop)) {
-            $vram = if ($inst.runtime -eq 'cpu') { 0 } else { Get-FreeVramMiB (Join-Path $Root "runtime\$($inst.runtimeDir)") }
-            $plan = Get-LaunchPlan $inst.profile $vram (Get-FreeRamMiB) $tune.level $tune.draft
+            $vram = if ($inst.runtime -eq 'cpu') { [pscustomobject]@{ Free = 0; Hidden = 0 } } else { Get-FreeVram (Join-Path $Root "runtime\$($inst.runtimeDir)") }
+            $plan = Get-LaunchPlan $inst.profile $vram.Free (Get-FreeRamMiB) $tune.level $tune.draft
             if ($plan.GiveUp -or $crashes -ge 10) {
                 Write-Json $stateFile @{ status = 'fehler'; supervisor = $PID; message = 'Das Modell passt nicht in den freien Speicher. Bitte andere Programme schließen oder im Assistenten ein kleineres Modell wählen.' }; return
             }
             Write-Json $stateFile @{ status = 'laedt'; supervisor = $PID; port = $port; ctx = $plan.Ctx }
-            $p = Start-Llama $Root $inst $plan $port $hw.RamGiB 'server.log'
+            $p = Start-Llama $Root $inst $plan $port $hw.RamGiB 'server.log' (700 + $vram.Hidden)
             if (Wait-Healthy $p $port $stop) {
                 $ctx = $plan.Ctx; try { $ctx = [int](Invoke-Local $port '/props' $null 20).default_generation_settings.n_ctx } catch { }
                 Write-Json $tuneFile $tune
@@ -121,6 +121,6 @@ function Stop-Server([string]$Root) {
     foreach ($f in 'stop', 'server.json') { $f = Join-Path $Root "state\$f"; if (Test-Path $f) { Remove-Item $f } }
 }
 function Measure-Speed([int]$Port) {
-    $r = Invoke-Local $Port '/v1/chat/completions' @{ model = 'ki'; max_tokens = 220; messages = @(@{ role = 'user'; content = 'Erkläre in vier Sätzen auf Deutsch, was eine Datenbank ist.' }) }
+    $r = Invoke-Local $Port '/v1/chat/completions' @{ model = 'ki'; max_tokens = 300; messages = @(@{ role = 'user'; content = 'Schreibe eine Python-Klasse LRUCache mit get und put und erkläre sie danach in zwei Sätzen auf Deutsch.' }) }
     [math]::Round([double]$r.timings.predicted_per_second, 1)
 }

@@ -72,9 +72,9 @@ function Show-Setup {
     Show-Page 1
 }
 $ui.Model.Add_SelectionChanged({ $p = $ui.Model.SelectedItem.Tag; if (-not $p) { return }
-        $files = @($p.files) + @($p.draft) | Where-Object { $_ }; $pk = Join-Path $SourceDir 'payload\models'
-        $there = @($files | Where-Object { (Test-Path (Join-Path $pk $_.name)) -or (Test-Path (Join-Path $pk (@(Get-PartNames $_ $man.partSize)[0]))) -or (Test-Path (Join-Path $ui.Path.Text "models\$($_.name)")) }).Count -eq $files.Count
-        $ui.ModelHint.Text = "Gedacht für: $($p.hint). $(if ($there) { 'Liegt schon bereit, kein Internet nötig.' } else { 'Wird aus dem Internet geladen.' })" })
+        $dirs = @((Join-Path $SourceDir 'payload\models'), (Join-Path $ui.Path.Text 'models')); $alt = Get-OllamaProfile $p
+        $there = (Test-ProfileReady $p $dirs $man) -or ($alt -and (Test-ProfileReady $alt $dirs $man))
+        $ui.ModelHint.Text = "Gedacht für: $($p.hint). $(if ($there) { 'Liegt schon bereit, kein Internet nötig.' } else { 'Wird von Hugging Face geladen, oder von Ollama, falls das gesperrt ist.' })" })
 # Lange Arbeit läuft in einem eigenen Runspace, damit das Fenster bedienbar bleibt.
 function Start-Job2([string]$Title, [string]$Code, [hashtable]$Vars, [scriptblock]$Done) {
     $ui.WorkH.Text = $Title; $ui.ErrBox.Visibility = 'Collapsed'; $ui.Back.Visibility = 'Collapsed'; $ui.Stop.Visibility = 'Visible'; $ui.Stop.IsEnabled = $true; $ui.Bar.Visibility = 'Visible'; $ui.Now.Text = ''
@@ -121,14 +121,14 @@ $ui.Back.Add_Click({ if ($Mode -eq 'manage') { Show-Manage } else { Show-Page 1 
 $ui.Close.Add_Click({ $w.Close() })
 function Start-Ki([string]$c) { Start-Process (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle $(if ($c -eq 'chat') { 'Hidden' } else { 'Normal' }) -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($script:app)\scripts\ki.ps1`" $c -Root `"$($script:Root)`"" }
 $ui.Chat.Add_Click({ Start-Ki 'chat' }); $ui.Code.Add_Click({ Start-Ki 'code' })
-$ui.Free.Add_Click({ Start-Job2 'Speicher wird freigegeben' 'Stop-Server $R' @{ R = $script:Root } { Show-Manage } })
-$ui.Tune.Add_Click({ Start-Job2 'Neue Anpassung' 'Stop-Server $R; $t = Join-Path $R "state\tuning.json"; if (Test-Path $t) { Remove-Item $t }; $s = Confirm-Server $R $A; $i = Get-Install $A; $i | Add-Member speed (Measure-Speed $s.port) -Force; $i | Add-Member ctx $s.ctx -Force; Write-Json "$A\install.json" $i' @{ R = $script:Root; A = $script:app } { Show-Manage } })
+$ui.Free.Add_Click({ Start-Job2 'Speicher wird freigegeben' 'Stop-AgentWindow $R; Stop-Server $R' @{ R = $script:Root } { Show-Manage } })
+$ui.Tune.Add_Click({ Start-Job2 'Neue Anpassung' 'Stop-AgentWindow $R; Stop-Server $R; $t = Join-Path $R "state\tuning.json"; if (Test-Path $t) { Remove-Item $t }; $s = Confirm-Server $R $A; $i = Get-Install $A; $i | Add-Member speed (Measure-Speed $s.port) -Force; $i | Add-Member ctx $s.ctx -Force; Write-Json "$A\install.json" $i' @{ R = $script:Root; A = $script:app } { Show-Manage } })
 $ui.Chg.Add_Click({ $ui.Path.IsEnabled = $false; $ui.Browse.IsEnabled = $false; $ui.Go.Content = 'Wechseln'; Show-Setup })
 $ui.Upd.Add_Click({ Start-Job2 'Updates' '$u = Get-Update $R $A; if ($u) { $u } else { [pscustomobject]@{ Version = "" } }' @{ R = $script:Root; A = $script:app } { param($u)
             if (-not $u.Version) { Show-Manage; $ui.DoneP.Text = 'Alles ist aktuell.'; return }
             Start-Install $u.Dir (Get-Install $script:app).profile.id "Update auf $($u.Version)" $true } })
 $ui.Old.Add_Click({ $f = Join-Path $script:Root 'app\vorher.txt'; if (-not (Test-Path $f)) { $ui.DoneP.Text = 'Es gibt keine frühere Version.'; return }
-        Start-Job2 'Vorherige Version' 'Stop-Server $R; $f = "$R\app\vorher.txt"; $c = "$R\app\aktuell.txt"; $a = [IO.File]::ReadAllText($f).Trim(); $b = [IO.File]::ReadAllText($c).Trim(); Write-Text $c $a; Write-Text $f $b' @{ R = $script:Root } { Show-Manage } })
+        Start-Job2 'Vorherige Version' 'Stop-AgentWindow $R; Stop-Server $R; $f = "$R\app\vorher.txt"; $c = "$R\app\aktuell.txt"; $a = [IO.File]::ReadAllText($f).Trim(); $b = [IO.File]::ReadAllText($c).Trim(); Write-Text $c $a; Write-Text $f $b' @{ R = $script:Root } { Show-Manage } })
 $w.Add_Closing({ if ($script:job) { $global:KI.Cancel = $true; $_.Cancel = $true; $ui.Now.Text = 'Wird abgebrochen' } })
 if ($Mode -eq 'manage') { Show-Manage } else { Show-Setup }
 # Nur für Tests: Seite als Bild speichern.

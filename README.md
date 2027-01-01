@@ -3,14 +3,18 @@
 Chat und Coding-Agent, die nur auf deinem Windows-PC laufen: ohne Cloud, ohne Admin-Rechte, auf Wunsch komplett ohne Internet.
 
 - **KI Chat**: Chatfenster im Browser, läuft über deinen eigenen PC.
-- **KI Code**: Coding-Agent ähnlich wie Claude Code ([OpenCode](https://github.com/anomalyco/opencode), Open Source). Liest dein Projekt, ändert Dateien und führt Befehle aus. Vor Änderungen und Befehlen fragt er.
+- **KI Code**: Coding-Agent ähnlich wie Claude Code ([OpenCode](https://github.com/anomalyco/opencode), Open Source) in einem eigenen Fenster. Arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor Änderungen und Befehlen fragt er. Wer lieber im Terminal arbeitet, nimmt **KI Code im Terminal** aus dem Startmenü.
 - **KI Verwaltung**: Updates, Modell wechseln, neu anpassen, Speicher freigeben.
 
 ![Einrichtungsassistent](docs/assistent.png)
 
+![KI Code](docs/ki-code.png)
+
 ## Installieren
 
-**Mit Internet:** Oben auf **Code > Download ZIP**, entpacken, `Installieren.cmd` doppelklicken. Der Assistent erkennt den PC, schlägt ein Modell vor und lädt den Rest.
+**Mit Internet:** Oben auf **Code > Download ZIP**, entpacken, `Installieren.cmd` doppelklicken. Der Assistent erkennt den PC, schlägt ein Modell vor und lädt den Rest. Dabei siehst du Fortschritt, Größe und Tempo.
+
+Die Modelle kommen von Hugging Face. Ist das gesperrt, nimmt der Installer von selbst Ollama. Das Programm Ollama brauchst du dafür nicht.
 
 **Ohne Internet:**
 
@@ -33,11 +37,13 @@ Der Installer wählt selbst. Stand: 1. Januar 2027.
 | 16 GB RAM | MiniCPM5 15B-A2.5B (Deutsch schwächer) | 9 GB |
 | 8 GB RAM | Nemotron 3.5 Bolt E4B | 5 GB |
 
+Über Ollama gibt es nicht überall dieselbe Datei. Maximale Qualität und MiniCPM sind dort identisch. Die anderen Modelle sind dieselben, aber von anderen Leuten verkleinert, deshalb weichen Größe und Qualität leicht ab.
+
 NVIDIA läuft über CUDA, AMD und Intel über Vulkan. Klappt das nicht, rechnet der Prozessor. Das ist deutlich langsamer, vor allem bei der ersten Antwort in einem Projekt.
 
 ## Was gegen Kontext- und Speicherfehler eingebaut ist
 
-- Die Kontextgröße richtet sich nach dem Speicher, der beim Start wirklich frei ist.
+- Die Kontextgröße richtet sich nach dem Speicher, der beim Start wirklich frei ist. Grafikspeicher, den andere Programme belegen, zählt nicht mit.
 - OpenCode kennt die echte Kontextgröße und fasst alte Teile zusammen, bevor sie voll ist.
 - Stürzt der KI-Server ab, startet er von selbst mit kleineren Werten neu und merkt sich das. **Neu anpassen** setzt es zurück.
 - Ein Turbo-Modell läuft nur mit, wenn genug Grafikspeicher frei ist und es im Test auf diesem PC mindestens 10 % schneller war.
@@ -53,7 +59,7 @@ Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und Ope
 
 ## Datenschutz
 
-- Der Server ist nur auf diesem PC erreichbar (`127.0.0.1`).
+- Der Server ist nur auf diesem PC erreichbar (`127.0.0.1`). Das Fenster von KI Code ist zusätzlich mit einem Zufallspasswort geschützt, das bei jedem Start neu ist.
 - In OpenCode sind alle Cloud-Anbieter, Websuche, Webabruf und automatische Updates abgeschaltet.
 - Der Agent kann Befehle mit deinen Rechten ausführen, wenn du zustimmst. Lies sie vorher.
 
@@ -71,6 +77,6 @@ Lizenzen: [LIZENZEN.md](LIZENZEN.md)
 
 ## Für Betreuer des Repos
 
-Sperrt die Firma Hugging Face, kann das Repo die Modelle selbst bereitstellen. `tools\modelle-spiegeln.ps1 -Modell glimmer` lädt sie in Teilen als GitHub-Release hoch. Der Installer nutzt diesen Spiegel von selbst, wenn die Originalquelle nicht erreichbar ist.
+Sperrt die Firma Hugging Face und Ollama, kann das Repo die Modelle selbst bereitstellen. `tools\modelle-spiegeln.ps1 -Modell glimmer` lädt sie in Teilen als GitHub-Release hoch. Der Installer nutzt diesen Spiegel von selbst, wenn beide Quellen nicht erreichbar sind.
 
-Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien.
+Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen und beide Modellquellen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien.

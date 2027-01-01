@@ -65,6 +65,45 @@ function Select-Profile($Manifest, $Hw) {
     }
     return $null
 }
+# ---------------------------------------------------------------- Modellquelle
+function Test-InDir($File, [string[]]$Dirs, [long]$PartSize) {
+    foreach ($d in $Dirs) {
+        if (-not $d) { continue }
+        if (Test-Path -LiteralPath (Join-Path $d $File.name)) { return $true }
+        if (@(Get-PartNames $File $PartSize | Where-Object { -not (Test-Path -LiteralPath (Join-Path $d $_)) }).Count -eq 0) { return $true }
+    }
+    return $false
+}
+function Test-ProfileReady($Profile, [string[]]$Dirs, $Manifest) {
+    foreach ($f in @($Profile.files) + @($Profile.draft)) { if ($f -and -not (Test-InDir $f $Dirs $Manifest.partSize)) { return $false } }
+    return $true
+}
+# Holt nur die ersten vier Bytes. Eine Sperrseite der Firma fällt so auch dann auf, wenn sie als normale Seite ankommt.
+function Test-ModelUrl([string]$Url) {
+    $t = [IO.Path]::GetTempFileName()
+    try {
+        $argv = @('-sL', '--fail', '--ssl-revoke-best-effort', '--connect-timeout', '8', '--max-time', '20', '--max-filesize', '100000', '-r', '0-3', '-o', "`"$t`"") + (Get-ProxyArgs $Url) + @("`"$Url`"")
+        $p = Start-Process (Join-Path $env:SystemRoot 'System32\curl.exe') -ArgumentList $argv -PassThru -WindowStyle Hidden; $null = $p.Handle; $p.WaitForExit()
+        $b = [IO.File]::ReadAllBytes($t); return $p.ExitCode -eq 0 -and $b.Length -ge 4 -and [Text.Encoding]::ASCII.GetString($b, 0, 4) -eq 'GGUF'
+    } catch { return $false } finally { Remove-Item -LiteralPath $t -ErrorAction SilentlyContinue }
+}
+function Get-OllamaProfile($Profile) {
+    if (-not $Profile.ollama) { return $null }
+    $v = $Profile | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    foreach ($x in $Profile.ollama.PSObject.Properties) { $v | Add-Member $x.Name $x.Value -Force }
+    $v.PSObject.Properties.Remove('ollama'); return $v
+}
+# Erst nehmen, was schon da ist. Sonst Hugging Face, und wenn das gesperrt ist, die passende Fassung von Ollama.
+function Resolve-Profile($Profile, [string[]]$Dirs, $Manifest, [bool]$Online) {
+    $alt = Get-OllamaProfile $Profile
+    if (-not $alt -or (Test-ProfileReady $Profile $Dirs $Manifest)) { return $Profile }
+    if (Test-ProfileReady $alt $Dirs $Manifest) { return $alt }
+    if (-not $Online) { return $Profile }
+    Report 'Modellquelle wird geprüft'
+    if (Test-ModelUrl $Profile.files[0].url) { return $Profile }
+    Report 'Hugging Face ist nicht erreichbar, das Modell kommt von Ollama'
+    return $alt
+}
 function Get-RuntimeOrder($Hw) {
     $gpu = Get-MainGpu $Hw
     if (-not $gpu) { return @('cpu') }
@@ -77,8 +116,9 @@ function Get-RuntimeOrder($Hw) {
 function Get-LaunchPlan($Profile, [int]$FreeVramMiB, [int]$FreeRamMiB, [int]$Level = 0, [bool]$DraftWanted = $true) {
     $ladder = 131072, 98304, 65536, 49152, 32768, 24576, 16384
     $maxCtx = if ($Profile.maxCtx) { [int]$Profile.maxCtx } else { 131072 }
-    $onGpu = $FreeVramMiB -ge ($Profile.gpuMiB + 1700)
-    $avail = if ($onGpu) { $FreeVramMiB - $Profile.gpuMiB - 1700 } else { $FreeRamMiB - $Profile.ramMiB - 1500 }
+    $onGpu = $FreeVramMiB -ge ($Profile.gpuMiB + 1200)
+    # Passt das Modell nicht ganz auf die Karte, teilen sich Grafik- und Arbeitsspeicher die Last.
+    $avail = if ($onGpu) { $FreeVramMiB - $Profile.gpuMiB - 1200 } else { $FreeRamMiB - $Profile.ramMiB - 1500 + [math]::Max(0, $FreeVramMiB - 1200) }
     $draft = $false; $steps = $Level
     if ($onGpu -and $DraftWanted -and $Profile.draft -and ($avail - $Profile.draftMiB) * 1MB -ge 65536 * $Profile.kvBytes) {
         $avail -= $Profile.draftMiB; if ($Level -eq 0) { $draft = $true } else { $steps-- }
@@ -94,11 +134,19 @@ function Get-LaunchPlan($Profile, [int]$FreeVramMiB, [int]$FreeRamMiB, [int]$Lev
         GiveUp = $target -gt $ladder.Count
     }
 }
-function Get-FreeVramMiB([string]$RuntimeDir) {
+# Windows meldet den KI-Programmen auch Speicher als frei, den andere Programme gerade nutzen. Wird der belegt,
+# lagert Windows aus und alles wird extrem langsam. Deshalb zählt der kleinere Wert aus Meldung und echter Belegung.
+function Get-FreeVram([string]$RuntimeDir) {
     $out = & (Join-Path $RuntimeDir 'llama-server.exe') --list-devices 2>&1 | Out-String
-    $best = 0
-    foreach ($m in [regex]::Matches($out, '\((\d+) MiB, (\d+) MiB free\)')) { $best = [math]::Max($best, [int]$m.Groups[2].Value) }
-    return $best
+    $seen = 0; $total = 0; $name = ''
+    foreach ($m in [regex]::Matches($out, ':\s*(.+?) \((\d+) MiB, (\d+) MiB free\)')) { if ([int]$m.Groups[3].Value -gt $seen) { $name = $m.Groups[1].Value; $total = [int]$m.Groups[2].Value; $seen = [int]$m.Groups[3].Value } }
+    $real = $seen; $smi = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'
+    if ($name -match 'NVIDIA' -and (Test-Path $smi)) {
+        try { $v = @(& $smi --query-gpu=memory.free --format=csv,noheader,nounits 2>$null | ForEach-Object { [int]$_ }); if ($v.Count) { $real = ($v | Measure-Object -Maximum).Maximum } } catch { }
+    } elseif ($seen) {
+        try { $used = (Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | Measure-Object DedicatedUsage -Maximum).Maximum / 1MB; if ($used -lt $total) { $real = $total - $used } } catch { }
+    }
+    return [pscustomobject]@{ Free = [int][math]::Max(0, [math]::Min($seen, $real)); Hidden = [int][math]::Max(0, $seen - $real) }
 }
 
 # ---------------------------------------------------------------- Dateien beschaffen
@@ -115,7 +163,9 @@ function Invoke-Download([string]$Url, [string]$Dest, [long]$Size, [string]$Labe
     for ($try = 1; $try -le 8; $try++) {
         if ((Test-Path -LiteralPath $Dest) -and $Size -and (Get-Item -LiteralPath $Dest).Length -gt $Size) { Remove-Item -LiteralPath $Dest }
         if ((Test-Path -LiteralPath $Dest) -and $Size -and (Get-Item -LiteralPath $Dest).Length -eq $Size) { return }
-        $argv = @('-sSL', '--fail', '--ssl-revoke-best-effort', '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '-C', '-', '-o', "`"$Dest`"") + (Get-ProxyArgs $Url) + @("`"$Url`"")
+        # Manche Verbindungen bleiben zäh hängen. Die ersten Versuche brechen dann ab und machen mit einer frischen Verbindung weiter.
+        $slow = if ($try -le 3) { '1500000' } else { '1000' }
+        $argv = @('-sSL', '--fail', '--ssl-revoke-best-effort', '--connect-timeout', '20', '--speed-limit', $slow, '--speed-time', '60', '-C', '-', '-o', "`"$Dest`"") + (Get-ProxyArgs $Url) + @("`"$Url`"")
         $p = Start-Process $curl -ArgumentList $argv -PassThru -WindowStyle Hidden
         $null = $p.Handle
         $t0 = Get-Date; $b0 = if (Test-Path -LiteralPath $Dest) { (Get-Item -LiteralPath $Dest).Length } else { 0 }
@@ -131,6 +181,9 @@ function Invoke-Download([string]$Url, [string]$Dest, [long]$Size, [string]$Labe
         } finally { if (-not $p.HasExited) { $p.Kill() } }
         if ($p.ExitCode -eq 0) { return }
         if ($p.ExitCode -eq 22) { throw "Nicht gefunden oder gesperrt: $Url" }
+        # Kam noch gar nichts an, ist die Seite meist gesperrt. Dann schnell zur nächsten Quelle.
+        $got = (Test-Path -LiteralPath $Dest) -and (Get-Item -LiteralPath $Dest).Length -gt 0
+        if (-not $got -and $try -ge 2) { break }
         Start-Sleep -Seconds ([math]::Min(30, 3 * $try))
     }
     throw "Download fehlgeschlagen (curl-Fehler $($p.ExitCode)): $Url"
@@ -153,6 +206,8 @@ function Copy-Verified([string[]]$Sources, [string]$Dest, [long]$Size, [string]$
     } finally { if ($out) { $out.Dispose() } }
     return ([BitConverter]::ToString($hash.Hash) -replace '-', '').ToLower() -eq $Sha
 }
+# Bewusst mit [long]: Bei Dateien über 2 GB laufen normale Zahlen in PowerShell über.
+function Get-Rest([long]$Size, [long]$Done, [long]$Max = [long]::MaxValue) { [math]::Min($Max, [math]::Max(0L, $Size - $Done)) }
 function Get-PartNames($File, [long]$PartSize) {
     $n = [int][math]::Ceiling($File.size / $PartSize)
     1..$n | ForEach-Object { '{0}.{1:000}' -f $File.sha256.Substring(0, 16), $_ }
@@ -170,7 +225,7 @@ function Test-FreeSpace([string]$Dir, [long]$Need) {
     $free = (New-Object IO.DriveInfo $root).AvailableFreeSpace
     if ($free -lt $Need + 2GB) { throw ("Zu wenig Platz auf {0}: {1:N1} GB nötig, {2:N1} GB frei." -f $root, (($Need + 2GB) / 1e9), ($free / 1e9)) }
 }
-# Reihenfolge: schon installiert, Offline-Paket (ganz oder geteilt), GitHub-Spiegel, Original-Quelle.
+# Reihenfolge: schon installiert, Offline-Paket (ganz oder geteilt), Original-Quelle, Ollama, GitHub-Spiegel.
 function Get-Asset($File, [string]$DestDir, [string]$PackageDir, $Manifest, [bool]$Online = $true) {
     $null = New-Item -ItemType Directory -Force $DestDir
     $dest = Join-Path $DestDir $File.name; $ok = "$dest.ok"; $part = "$dest.part"
@@ -198,17 +253,18 @@ function Get-Asset($File, [string]$DestDir, [string]$PackageDir, $Manifest, [boo
     }
     if (-not $Online) { throw "Fehlt im Offline-Paket: $($File.name)" }
     $have = if (Test-Path -LiteralPath $part) { (Get-Item -LiteralPath $part).Length } else { 0 }
-    Test-FreeSpace $DestDir ([math]::Max(0, $File.size - $have))
+    Test-FreeSpace $DestDir (Get-Rest $File.size $have)
     $errors = @()
-    foreach ($source in 'original', 'spiegel') {
+    foreach ($source in 'original', 'ollama', 'spiegel') {
         try {
             if ($source -eq 'original') { Invoke-Download $File.url $part $File.size $label }
+            elseif ($source -eq 'ollama') { if (-not $File.ollama) { continue }; Invoke-Download "https://registry.ollama.ai/v2/$($File.ollama)/blobs/sha256:$($File.sha256)" $part $File.size $label }
             else {
                 if (-not $Manifest.repo) { continue }
                 Test-FreeSpace $DestDir ($File.size * 2); $paths = @()
                 foreach ($n in (Get-PartNames $File $Manifest.partSize)) {
                     $pp = Join-Path $DestDir $n; $i = $paths.Count
-                    $len = [math]::Min($Manifest.partSize, $File.size - $i * $Manifest.partSize)
+                    $len = Get-Rest $File.size ($i * [long]$Manifest.partSize) $Manifest.partSize
                     Invoke-Download "https://github.com/$($Manifest.repo)/releases/download/$($Manifest.mirrorTag)/$n" $pp $len "$label Teil $($i + 1)"
                     $paths += $pp
                 }

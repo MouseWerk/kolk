@@ -8,8 +8,8 @@ $cases = @(
     @('Laptop RTX 8 GB, 32 GB', @((G NVIDIA 'RTX 2000 Ada' 8188), (G Intel 'Iris Xe' 128)), 31.6, 'qwen4', 'cuda'), @('Laptop T500 4 GB, 16 GB', @((G NVIDIA 'T500' 4096)), 15.7, 'minicpm', 'cuda'),
     @('Büro-Laptop 32 GB', @((G Intel 'Iris Xe' 128)), 31.6, 'qwen4', 'cpu'), @('Büro-Laptop 16 GB', @((G Intel 'UHD' 128)), 15.7, 'minicpm', 'cpu'),
     @('Büro-PC 8 GB', @((G Intel 'UHD' 128)), 7.8, 'bolt', 'cpu'), @('Virtueller PC ohne Karte', @(), 15.9, 'minicpm', 'cpu'), @('4 GB RAM', @(), 3.9, $null, 'cpu'))
-foreach ($c in $cases) {
-    $hw = [pscustomobject]@{ Gpus = $c[1]; RamGiB = $c[2] }; $p = Select-Profile $m $hw; $rt = @(Get-RuntimeOrder $hw)[0]
+foreach ($c in $cases) { foreach ($quelle in 'HF', 'Ollama') {
+    $hw = [pscustomobject]@{ Gpus = $c[1]; RamGiB = $c[2] }; $p = Select-Profile $m $hw; if ($quelle -eq 'Ollama') { $p = Get-OllamaProfile $p; if (-not $p) { continue } }; $rt = @(Get-RuntimeOrder $hw)[0]
     $ok = ($p.id -eq $c[3]) -and ($rt -eq $c[4]); $info = ''
     if ($p) {
         $vram = if ($rt -eq 'cpu' -or -not $c[1]) { 0 } else { [int]($c[1][0].VramMiB * 0.92) }; $ram = [int]($c[2] * 1024 * 0.6); $last = [int]::MaxValue; $lv = 0
@@ -21,7 +21,7 @@ foreach ($c in $cases) {
         if ($lv -ge 20) { $ok = $false }
     }
     if (-not $ok) { $bad++ }
-    '{0} {1,-26} {2,-13} {3,-7} {4}' -f $(if ($ok) { 'OK    ' } else { 'FEHLER' }), $c[0], $p.id, $rt, $info
-}
-foreach ($f in @($m.profiles | ForEach-Object { $_.files; $_.draft }) + @($m.runtimes.PSObject.Properties.Value.files) + @($m.msvc, $m.agent.standard, $m.agent.baseline)) { if ($f -and ($f.sha256 -notmatch '^[0-9a-f]{64}$' -or $f.size -le 0 -or $f.url -notmatch '^https://')) { $bad++; "FEHLER Katalog: $($f.name)" } }
+    '{0} {1,-26} {2,-13} {5,-7} {3,-7} {4}' -f $(if ($ok) { 'OK    ' } else { 'FEHLER' }), $c[0], $p.id, $rt, $info, $quelle
+} }
+foreach ($f in @($m.profiles | ForEach-Object { $_.files; $_.draft; $_.ollama.files; $_.ollama.draft }) + @($m.runtimes.PSObject.Properties.Value.files) + @($m.msvc, $m.agent.standard, $m.agent.baseline)) { if ($f -and ($f.sha256 -notmatch '^[0-9a-f]{64}$' -or $f.size -le 0 -or $f.url -notmatch '^https://')) { $bad++; "FEHLER Katalog: $($f.name)" } }
 if ($bad) { "$bad Fehler"; exit 1 }; 'Alles bestanden'

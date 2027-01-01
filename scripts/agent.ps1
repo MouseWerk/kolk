@@ -48,6 +48,65 @@ function Start-Agent([string]$Root, [string]$AppDir, [string]$Folder, [string[]]
     if ($global:KI.Last -eq 'p') { Write-Host '' }
     if ($Rest) { & $exe @Rest } else { & $exe --standalone }
 }
+# ---------------------------------------------------------------- Fenster statt Terminal
+# OpenCode bringt seine Oberfläche mit. Sie läuft nur auf 127.0.0.1 und ist mit einem zufälligen Passwort geschützt.
+function Get-AgentWindow([string]$Root) {
+    $f = Join-Path $Root 'state\fenster.json'; if (-not (Test-Path $f)) { return $null }
+    try { $j = Read-Json $f } catch { return $null }
+    $p = Get-Process -Id $j.pid -ErrorAction SilentlyContinue
+    if ($p -and $p.ProcessName -eq 'opencode' -and "$($p.Path)".StartsWith($Root, 'OrdinalIgnoreCase')) { return $j }
+    return $null
+}
+function Stop-AgentWindow([string]$Root) {
+    $w = Get-AgentWindow $Root; if ($w) { Stop-Proc (Get-Process -Id $w.pid -ErrorAction SilentlyContinue) }
+    $f = Join-Path $Root 'state\fenster.json'; if (Test-Path $f) { Remove-Item $f }
+}
+function Test-Page([int]$Port) {
+    try { $r = [Net.WebRequest]::Create("http://127.0.0.1:$Port/"); $r.Proxy = $null; $r.Timeout = 2500; $x = $r.GetResponse(); $c = [int]$x.StatusCode; $x.Close(); return $c -eq 200 } catch { return $false }
+}
+function Find-AppBrowser {
+    foreach ($exe in 'msedge.exe', 'chrome.exe') { foreach ($h in 'HKCU:', 'HKLM:') {
+            $k = "$h\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$exe"
+            if (Test-Path $k) { $p = "$((Get-Item $k).GetValue(''))".Trim('"'); if ($p -and (Test-Path -LiteralPath $p)) { return $p } } } }
+    return $null
+}
+function Start-AgentWindow([string]$Root, [string]$AppDir, [string]$Folder, [bool]$Open = $true) {
+    $inst = Get-Install $AppDir; $state = Confirm-Server $Root $AppDir; $w = Get-AgentWindow $Root
+    if ($w -and ($w.llm -ne $state.port -or $w.ctx -ne $state.ctx -or $w.folder -ne $Folder)) { Stop-AgentWindow $Root; $w = $null }
+    if (-not $w) {
+        Report 'Oberfläche wird gestartet'
+        Write-AgentConfig $Root $state $inst.profile; Set-AgentEnv $Root
+        $b = New-Object byte[] 24; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $pw = [BitConverter]::ToString($b).Replace('-', '').ToLower()
+        $port = Get-FreePort 18140 18159; $env:OPENCODE_SERVER_PASSWORD = $pw
+        try { $p = Start-Process (Join-Path $Root "agent\$($inst.agentDir)\opencode.exe") -ArgumentList 'serve', '--hostname', '127.0.0.1', '--port', $port -WorkingDirectory $Folder -WindowStyle Hidden -PassThru } finally { $env:OPENCODE_SERVER_PASSWORD = $null }
+        $null = $p.Handle; $end = (Get-Date).AddSeconds(90)
+        while (-not (Test-Page $port)) {
+            if ($p.HasExited -or (Get-Date) -gt $end) { Stop-Proc $p; throw 'Die Oberfläche des Coding-Agenten startet nicht. "KI Code im Terminal" geht trotzdem.' }
+            Start-Sleep -Milliseconds 300
+        }
+        $w = [pscustomobject]@{ pid = $p.Id; port = $port; password = $pw; llm = $state.port; ctx = $state.ctx; folder = $Folder }
+        Write-Json (Join-Path $Root 'state\fenster.json') $w
+    }
+    if ($global:KI.Last -eq 'p') { Write-Host '' }
+    if (-not $Open) { return $w }
+    $url = "http://127.0.0.1:$($w.port)/#token=$($w.password)"; $exe = Find-AppBrowser
+    if (-not $exe) { Start-Process $url; return }
+    $data = Join-Path $Root 'agent-daten\fenster'
+    $e = Start-Process $exe -ArgumentList "--app=`"$url`"", "--user-data-dir=`"$data`"", '--no-first-run', '--no-default-browser-check', '--disable-background-mode', '--window-size=1280,860' -PassThru
+    # Ein unsichtbarer Wächter beendet den Dienst, sobald das Fenster zu ist.
+    Start-Process (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $AppDir 'scripts\ki.ps1')`"", 'waechter', '-Root', "`"$Root`"", '-Fenster', $e.Id, '-Dienst', $w.pid
+}
+function Watch-AgentWindow([string]$Root, [int]$WindowId, [int]$ServiceId) {
+    $t = Get-Date; $p = Get-Process -Id $WindowId -ErrorAction SilentlyContinue
+    if ($p) { $p.WaitForExit() }
+    # Sofort beendet heißt: Es war schon ein Fenster offen, das den Aufruf übernommen hat. Dessen Wächter läuft noch.
+    if (((Get-Date) - $t).TotalSeconds -lt 8) { return }
+    $w = Get-AgentWindow $Root; if ($w -and $w.pid -eq $ServiceId) { Stop-AgentWindow $Root }
+}
+function Get-LastFolder([string]$Root) {
+    $f = Join-Path $Root 'state\ordner.txt'; if (Test-Path $f) { $d = [IO.File]::ReadAllText($f).Trim(); if ($d -and (Test-Path -LiteralPath $d)) { return $d } }
+    return $null
+}
 function Select-Folder {
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = 'In welchem Projektordner soll die KI arbeiten?'

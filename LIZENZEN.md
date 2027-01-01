@@ -13,4 +13,4 @@ Dieses Repo enthält nur Skripte. Programme und Modelle werden von den Originalq
 | MiniCPM5 15B-A2.5B (OpenBMB) | Apache 2.0 | https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B |
 | Nemotron 3.5 Bolt E4B (NVIDIA) | OpenMDW 1.1 | https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16 |
 
-Die verkleinerten Fassungen stammen von ISTA-DASLab, Unsloth und OpenBMB. Die genauen Links stehen in `manifest.json`.
+Die verkleinerten Fassungen stammen von ISTA-DASLab, Unsloth und OpenBMB, über Ollama auch von batiai, lapo, Meta und NVIDIA. Die genauen Links stehen in `manifest.json`.

@@ -1,4 +1,4 @@
-﻿# Legt Modelle in Teilen als GitHub-Release ab. Hilft, wenn die Firma Hugging Face sperrt, GitHub aber erlaubt.
+﻿# Legt Modelle in Teilen als GitHub-Release ab. Hilft, wenn die Firma Hugging Face und Ollama sperrt, GitHub aber erlaubt.
 # Aufruf: powershell -ExecutionPolicy Bypass -File tools\modelle-spiegeln.ps1 -Modell glimmer
 param([Parameter(Mandatory)][string]$Modell)
 . (Join-Path $PSScriptRoot '..\scripts\lib.ps1')

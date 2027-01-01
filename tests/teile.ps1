@@ -11,5 +11,7 @@ try {
     Remove-Item "$t\c\*"; $x = [IO.File]::ReadAllBytes((Get-ChildItem "$t\b")[1].FullName); $x[99] = $x[99] -bxor 1; [IO.File]::WriteAllBytes((Get-ChildItem "$t\b")[1].FullName, $x)
     $e = ''; try { $null = Get-Asset $f "$t\c" "$t\b" $m $false } catch { $e = "$_" }; Check 'beschädigtes Paket erkannt' ($e -match 'beschädigt' -and -not (Test-Path "$t\c\m.bin"))
     $e = ''; try { $null = Get-Asset $f "$t\c" "$t\leer" $m $false } catch { $e = "$_" }; Check 'fehlende Datei gemeldet' ($e -match 'Fehlt')
+    Check 'Größen über 2 GB' ((Get-Rest 12627774976 0) -eq 12627774976 -and (Get-Rest 12627774976 11400000000 1900000000) -eq 1227774976 -and (Get-Rest 12627774976 1900000000 1900000000) -eq 1900000000)
+    $t0 = Get-Date; $e = ''; try { $null = Get-Asset $f "$t\c" '' $m $true } catch { $e = "$_" }; Check 'gesperrte Seite wird schnell gemeldet' ($e -match 'konnte nicht geladen' -and ((Get-Date) - $t0).TotalSeconds -lt 40)
 } finally { Remove-Item -LiteralPath $t -Recurse -Force }
 if ($bad) { exit 1 }

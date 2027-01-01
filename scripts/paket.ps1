@@ -11,7 +11,7 @@ try {
         Write-Host "`nUnbekannter Firmen-PC: am besten 2, 4 und 6. Damit läuft es auf fast jedem Rechner."
         $Modelle = Read-Host 'Nummern mit Komma, oder "alle"'
     }
-    $pick = if ($Modelle -eq 'alle') { @($m.profiles) } else { @($Modelle -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { $x = $_; if ($x -match '^\d+$') { $m.profiles[[int]$x - 1] } else { $m.profiles | Where-Object { $_.id -eq $x } } }) }
+    $pick = @(if ($Modelle -eq 'alle') { $m.profiles } else { $Modelle -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { $x = $_; if ($x -match '^\d+$') { $m.profiles[[int]$x - 1] } else { $m.profiles | Where-Object { $_.id -eq $x } } } })
     if (-not $pick.Count) { throw 'Kein gültiges Modell gewählt.' }
     $null = New-Item -ItemType Directory -Force "$Ziel\payload\runtime", "$Ziel\payload\models"
     if ($Ziel.TrimEnd('\') -ne $AppDir) { foreach ($f in 'scripts', 'manifest.json', 'Installieren.cmd', 'README.md', 'LIZENZEN.md') { Copy-Item (Join-Path $AppDir $f) $Ziel -Recurse -Force } }
@@ -19,7 +19,7 @@ try {
     $root = [IO.Path]::GetPathRoot($Ziel); $fat = $root -notlike '\\*' -and (New-Object IO.DriveInfo $root).DriveFormat -eq 'FAT32'
     foreach ($f in $rt) { $null = Get-Asset $f "$Ziel\payload\runtime" (Join-Path $AppDir 'payload\runtime') $m }
     $seen = @{}
-    foreach ($p in $pick) { foreach ($f in @($p.files) + @($p.draft)) {
+    foreach ($p in $pick) { $p = Resolve-Profile $p @("$Ziel\payload\models", (Join-Path $AppDir 'payload\models')) $m $true; foreach ($f in @($p.files) + @($p.draft)) {
             if (-not $f -or $seen[$f.name]) { continue }; $seen[$f.name] = 1
             if ($fat -and $f.size -ge 4GB) {
                 # FAT32 kann keine Dateien ab 4 GB: erst lokal laden, dann in Teilen ablegen.

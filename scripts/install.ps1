@@ -11,11 +11,14 @@ function Install-Unpacked([string]$Target, [string]$Exe, $Files, [string]$Cache,
     if ((Test-Path $mark) -and [IO.File]::ReadAllText($mark) -eq $want -and (Test-Path (Join-Path $Target $Exe))) { return }
     if (Test-Path $Target) { Remove-Item -LiteralPath $Target -Recurse -Force }
     $zips = @($Files | ForEach-Object { Get-Asset $_ $Cache $Pkg $M $Online })
-    $msvc = Get-Asset $M.msvc $Cache $Pkg $M $Online
+    # Die Microsoft-Laufzeit liegt bei PyPI. Ist das gesperrt, reicht meist die Fassung, die Windows schon hat.
+    $msvc = $null
+    try { $msvc = Get-Asset $M.msvc $Cache $Pkg $M $Online }
+    catch { if ($global:KI.Cancel -or @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll' | Where-Object { -not (Test-Path (Join-Path $env:SystemRoot "System32\$_")) }).Count) { throw } }
     Report "$Label wird entpackt"
     $null = New-Item -ItemType Directory -Force $Target
     foreach ($z in $zips) { Expand-Zip $z $Target }
-    Add-Msvc $msvc $Target; Write-Text $mark $want
+    if ($msvc) { Add-Msvc $msvc $Target }; Write-Text $mark $want
     foreach ($z in $zips) { Remove-Item -LiteralPath $z, "$z.ok" }
 }
 function Test-Exe([string]$Exe, [string]$Arg) {
@@ -33,7 +36,7 @@ function New-Shortcuts([string]$Root) {
             $l.Save() } }
 }
 function Write-Launchers([string]$Root) {
-    foreach ($x in @(@('KI Chat', 'chat'), @('KI Code', 'code'), @('KI Verwaltung', 'verwaltung'), @('KI Stop', 'stop'), @('KI Update', 'update'), @('KI Deinstallieren', 'deinstallieren'))) {
+    foreach ($x in @(@('KI Chat', 'chat'), @('KI Code', 'code'), @('KI Code im Terminal', 'terminal'), @('KI Verwaltung', 'verwaltung'), @('KI Stop', 'stop'), @('KI Update', 'update'), @('KI Deinstallieren', 'deinstallieren'))) {
         $c = "@echo off`r`nsetlocal`r`nset /p V=<`"%~dp0app\aktuell.txt`"`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\%V%\scripts\ki.ps1`" $($x[1]) %*`r`n"
         [IO.File]::WriteAllText((Join-Path $Root "$($x[0]).cmd"), $c, [Text.Encoding]::ASCII)
     }
@@ -55,7 +58,7 @@ function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId 
     $prof = if ($ProfileId) { @($m.profiles | Where-Object { $_.id -eq $ProfileId })[0] } else { Select-Profile $m $hw }
     if (-not $prof) { throw 'Dieser PC hat zu wenig Arbeitsspeicher. Nötig sind mindestens 8 GB RAM.' }
     foreach ($d in 'app', 'runtime', 'agent', 'models', 'state', 'logs', 'cache') { $null = New-Item -ItemType Directory -Force (Join-Path $Root $d) }
-    Stop-Server $Root
+    Stop-AgentWindow $Root; Stop-Server $Root
     $cache = Join-Path $Root 'cache'
 
     $rt = $null; $why = @()
@@ -77,6 +80,7 @@ function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId 
     }
     if (-not $agentDir) { throw "Der Coding-Agent ließ sich nicht starten.`n$($why -join "`n")" }
 
+    $prof = Resolve-Profile $prof @((Join-Path $Root 'models'), (Join-Path $pkg 'models')) $m $Online
     foreach ($f in @($prof.files) + @($prof.draft)) { if ($f) { $null = Get-Asset $f (Join-Path $Root 'models') (Join-Path $pkg 'models') $m $Online } }
 
     Report 'Programmdateien werden eingerichtet'
