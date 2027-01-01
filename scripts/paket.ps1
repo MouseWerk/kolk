@@ -1,8 +1,8 @@
 ﻿# Baut das Offline-Paket: Repo-Dateien plus Programme und Modelle in einem Ordner, z. B. auf einem USB-Stick.
-param([string]$Ziel = '', [string]$Modelle = '')
+param([string]$Ziel = '', [string]$Modelle = '', [string]$Proxy = '')
 . (Join-Path $PSScriptRoot 'lib.ps1')
 try {
-    $m = Get-Manifest
+    Set-Proxy $Proxy; $m = Get-Manifest
     if (-not $Ziel) { $Ziel = Read-Host "Zielordner (leer = hier im Projektordner)" }
     $Ziel = if ($Ziel) { [IO.Path]::GetFullPath($Ziel.Trim('"')) } else { $AppDir }
     if (-not $Modelle) {

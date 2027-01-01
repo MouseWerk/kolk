@@ -58,26 +58,31 @@ function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId 
     $prof = if ($ProfileId) { @($m.profiles | Where-Object { $_.id -eq $ProfileId })[0] } else { Select-Profile $m $hw }
     if (-not $prof) { throw 'Dieser PC hat zu wenig Arbeitsspeicher. Nötig sind mindestens 8 GB RAM.' }
     foreach ($d in 'app', 'runtime', 'agent', 'models', 'state', 'logs', 'cache') { $null = New-Item -ItemType Directory -Force (Join-Path $Root $d) }
+    Restore-Proxy $Root; Save-Proxy $Root
     Stop-AgentWindow $Root; Stop-Server $Root
     $cache = Join-Path $Root 'cache'
 
-    $rt = $null; $why = @()
+    $rt = $null; $why = @(); $load = ''; $ran = $false
     foreach ($name in (Get-RuntimeOrder $hw)) {
         $r = $m.runtimes.$name; $dir = Join-Path $Root "runtime\$($r.dir)"
         try { Install-Unpacked $dir 'llama-server.exe' @($r.files) $cache (Join-Path $pkg 'runtime') $m $Online $r.title }
-        catch { if ($global:KI.Cancel) { throw }; $why += "${name}: $($_.Exception.Message)"; continue }
+        catch { if ($global:KI.Cancel) { throw }; $load = $_.Exception.Message; $why += "${name}: $load"; continue }
+        $ran = $true
         $t = Test-Exe (Join-Path $dir 'llama-server.exe') '--list-devices'
         if ($t.ok -and ($name -eq 'cpu' -or $t.out -match 'MiB free')) { $rt = @{ name = $name; dir = $r.dir }; break }
         $why += "${name}: startet nicht oder findet keine Grafikkarte. $($t.out.Trim())"
     }
+    if (-not $rt -and -not $ran) { throw "Das KI-Programm ließ sich nicht laden.`n$load" }
     if (-not $rt) { throw "Kein KI-Programm ließ sich starten. Häufigster Grund: Die Firma erlaubt keine Programme aus dem Benutzerordner (AppLocker). Dann muss die IT den Ordner $Root freigeben.`n$($why -join "`n")" }
 
-    $agentDir = $null
+    $agentDir = $null; $ran = $false
     foreach ($v in 'standard', 'baseline') {
         $a = $m.agent.$v; $dir = Join-Path $Root "agent\$($a.dir)"
-        try { Install-Unpacked $dir 'opencode.exe' @($a) $cache (Join-Path $pkg 'runtime') $m $Online $m.agent.title } catch { if ($global:KI.Cancel) { throw }; $why += "$v`: $($_.Exception.Message)"; continue }
+        try { Install-Unpacked $dir 'opencode.exe' @($a) $cache (Join-Path $pkg 'runtime') $m $Online $m.agent.title } catch { if ($global:KI.Cancel) { throw }; $load = $_.Exception.Message; $why += "$v`: $load"; continue }
+        $ran = $true
         $t = Test-Exe (Join-Path $dir 'opencode.exe') '--version'; if ($t.ok) { $agentDir = $a.dir; break }; $why += "OpenCode ${v}: $($t.out.Trim())"
     }
+    if (-not $agentDir -and -not $ran) { throw "Der Coding-Agent ließ sich nicht laden.`n$load" }
     if (-not $agentDir) { throw "Der Coding-Agent ließ sich nicht starten.`n$($why -join "`n")" }
 
     $prof = Resolve-Profile $prof @((Join-Path $Root 'models'), (Join-Path $pkg 'models')) $m $Online
@@ -119,7 +124,7 @@ function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId 
 function Get-Update([string]$Root, [string]$AppDir) {
     $m = Read-Json (Join-Path $AppDir 'manifest.json'); $tmp = Join-Path $Root 'cache\update'
     if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }; $null = New-Item -ItemType Directory -Force $tmp
-    Report 'Suche nach Updates'
+    Restore-Proxy $Root; Report 'Suche nach Updates'
     Invoke-Download "https://raw.githubusercontent.com/$($m.repo)/$($m.branch)/manifest.json" "$tmp\manifest.json" 0 'Versionsliste'
     $new = Read-Json "$tmp\manifest.json"
     if ([version]$new.version -le [version]$m.version) { return $null }

@@ -1,4 +1,4 @@
-﻿param([Parameter(Position = 0)][string]$Cmd = 'hilfe', [string]$Root = '', [string]$Ordner = '', [string]$Modell = '', [switch]$Offline, [switch]$Konsole, [switch]$OhneVerknuepfungen, [int]$Fenster, [int]$Dienst,
+﻿param([Parameter(Position = 0)][string]$Cmd = 'hilfe', [string]$Root = '', [string]$Ordner = '', [string]$Modell = '', [switch]$Offline, [switch]$Konsole, [switch]$OhneVerknuepfungen, [int]$Fenster, [int]$Dienst, [string]$Proxy = '',
     [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
 foreach ($f in 'lib', 'server', 'agent', 'install') { . (Join-Path $PSScriptRoot "$f.ps1") }
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
@@ -9,6 +9,7 @@ function Show-Result($r) {
     Write-Host "  Kontext $($r.Ctx) Token, $($r.Speed) Token/s, Laufzeit $($r.Runtime)"; Write-Host "  Ordner: $($r.Root)"; Write-Host '  Start über "KI Chat" oder "KI Code" auf dem Desktop.'
 }
 try {
+    Set-Proxy $Proxy
     switch ($Cmd) {
         'serve' { $global:KI.Console = $false; Start-Supervisor $Root $AppDir }
         'installieren' {

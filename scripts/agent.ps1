@@ -38,7 +38,7 @@ function Set-AgentEnv([string]$Root) {
     $d = Join-Path $Root 'agent-daten'
     $env:XDG_CONFIG_HOME = "$d\config"; $env:XDG_DATA_HOME = "$d\data"; $env:XDG_CACHE_HOME = "$d\cache"; $env:XDG_STATE_HOME = "$d\state"
     $env:OPENCODE_DISABLE_MODELS_FETCH = '1'; $env:OPENCODE_DISABLE_AUTOUPDATE = '1'; $env:OPENCODE_DISABLE_FREE_MODELS = '1'
-    $env:OPENCODE_DISABLE_CLAUDE_CODE = '1'; $env:NO_PROXY = '127.0.0.1,localhost'
+    $env:OPENCODE_DISABLE_CLAUDE_CODE = '1'; $env:NO_PROXY = (@('127.0.0.1', 'localhost') + @("$env:NO_PROXY" -split ',' | Where-Object { $_ -and $_ -notin '127.0.0.1', 'localhost' })) -join ','
 }
 function Start-Agent([string]$Root, [string]$AppDir, [string]$Folder, [string[]]$Rest) {
     $inst = Get-Install $AppDir; $state = Confirm-Server $Root $AppDir

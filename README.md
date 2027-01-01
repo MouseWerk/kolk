@@ -67,6 +67,15 @@ Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und Ope
 
 Keine Admin-Rechte zu brauchen heißt nicht, dass alles erlaubt ist. Manche Firmen sperren Programme aus dem Benutzerordner (AppLocker), PowerShell-Skripte oder USB-Sticks. Der Installer umgeht solche Sperren nicht, sondern meldet sie. Dann muss die IT den Ordner freigeben. Frag auch sonst vorher, ob lokale KI-Programme erlaubt sind.
 
+## Proxy
+
+Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auch bei automatischer Konfiguration (PAC), und meldet sich mit deinem Windows-Konto an.
+
+- **Eigener Proxy:** im Assistenten unten eintragen, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
+- **Mit Name und Passwort:** `http://name:passwort@proxy.firma.de:8080`. Gespeichert wird nur die Adresse, nie das Passwort. Sonderzeichen im Passwort musst du als `%40` und so weiter schreiben.
+- **Geprüftes HTTPS:** Firmen-Zertifikate kommen aus dem Windows-Speicher.
+- Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC und brauchen keinen Proxy.
+
 ## Befehle
 
 Im Ordner `%LOCALAPPDATA%\LokaleKI` liegen `KI Stop.cmd`, `KI Update.cmd` und `KI Deinstallieren.cmd`. Protokolle stehen in `logs`.
@@ -79,4 +88,4 @@ Lizenzen: [LIZENZEN.md](LIZENZEN.md)
 
 Sperrt die Firma Hugging Face und Ollama, kann das Repo die Modelle selbst bereitstellen. `tools\modelle-spiegeln.ps1 -Modell glimmer` lädt sie in Teilen als GitHub-Release hoch. Der Installer nutzt diesen Spiegel von selbst, wenn beide Quellen nicht erreichbar sind.
 
-Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen und beide Modellquellen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien.
+Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen und beide Modellquellen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien, `tests\proxy.py` Downloads über echte Testproxys.

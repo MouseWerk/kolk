@@ -150,22 +150,58 @@ function Get-FreeVram([string]$RuntimeDir) {
 }
 
 # ---------------------------------------------------------------- Dateien beschaffen
+# Reihenfolge: eigene Angabe oder HTTPS_PROXY/ALL_PROXY, sonst die Windows-Einstellung (auch PAC-Skript und automatische Suche).
+# Die Anmeldung läuft ohne Angabe über das Windows-Konto. Firmen-Zertifikate kennt curl.exe aus dem Windows-Speicher.
+function Get-WindowsProxy([Uri]$Uri) {
+    try { $p = [Net.WebRequest]::GetSystemWebProxy().GetProxy($Uri); if ($p -and $p.Authority -ne $Uri.Authority) { return $p.AbsoluteUri } } catch { }
+    return $null
+}
 function Get-ProxyArgs([string]$Url) {
-    try {
-        $u = [Uri]$Url; $p = [Net.WebRequest]::GetSystemWebProxy().GetProxy($u)
-        if ($p -and $p.Authority -ne $u.Authority) { return @('--proxy', $p.AbsoluteUri, '--proxy-anyauth', '--proxy-user', ':') }
-    } catch { }
+    $own = @($env:HTTPS_PROXY, $env:ALL_PROXY | Where-Object { $_ })[0]
+    if ($own) {
+        # Die Adresse liest curl selbst aus der Umgebung. So steht ein Passwort nicht in der Prozessliste.
+        if ($own -match '^socks') { return @() }
+        if ($own -match '@') { return @('--proxy-anyauth') }
+        return @('--proxy-anyauth', '--proxy-user', ':')
+    }
+    $p = Get-WindowsProxy ([Uri]$Url)
+    if ($p) { return @('--proxy', $p, '--proxy-anyauth', '--proxy-user', ':') }
     return @()
+}
+function Hide-ProxyLogin([string]$Text) { $Text -replace '(://)[^/@]*@', '$1' }
+function Set-Proxy([string]$Text) {
+    $t = "$Text".Trim(); if (-not $t) { return }
+    if ($t -notmatch '^[a-zA-Z0-9]+://') { $t = "http://$t" }
+    $u = $null; if ($t -match '\s|"' -or -not [Uri]::TryCreate($t, 'Absolute', [ref]$u) -or -not $u.Host -or $u.Scheme -notin 'http', 'https', 'socks4', 'socks4a', 'socks5', 'socks5h') { throw 'Der Proxy muss so aussehen: proxy.firma.de:8080' }
+    $env:HTTPS_PROXY = $t.TrimEnd('/')
+}
+# Gemerkt wird nur die Adresse, nie ein Passwort.
+function Save-Proxy([string]$Root) { if ($env:HTTPS_PROXY) { Write-Text (Join-Path $Root 'state\proxy.txt') (Hide-ProxyLogin $env:HTTPS_PROXY) } }
+function Restore-Proxy([string]$Root) {
+    $f = Join-Path $Root 'state\proxy.txt'
+    if (-not $env:HTTPS_PROXY -and (Test-Path -LiteralPath $f)) { try { Set-Proxy ([IO.File]::ReadAllText($f)) } catch { } }
+}
+function Get-CurlHint([int]$Code, [string]$Detail) {
+    if ($Detail -match '\b407\b') { return 'Der Firmen-Proxy verlangt eine Anmeldung und lehnt das Windows-Konto ab. Trage ihn im Feld "Proxy" so ein: http://name:passwort@proxy.firma.de:8080' }
+    switch ($Code) {
+        5 { return 'Der eingetragene Proxy wurde nicht gefunden.' }
+        6 { return 'Die Adresse wurde nicht gefunden. Kein Internet, gesperrt, oder es fehlt ein Proxy.' }
+        7 { return 'Keine Verbindung zum Server oder Proxy.' }
+        28 { return 'Zeitüberschreitung. Gesperrt, oder es fehlt ein Proxy.' }
+        { $_ -in 35, 60 } { return 'Die gesicherte Verbindung wurde abgelehnt. Prüft die Firma HTTPS, muss ihr Zertifikat in Windows installiert sein.' }
+    }
+    return "$Detail".Trim()
 }
 function Invoke-Download([string]$Url, [string]$Dest, [long]$Size, [string]$Label) {
     $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
     if (-not (Test-Path $curl)) { throw 'curl.exe fehlt (Windows 10 Version 1803 oder neuer nötig).' }
-    for ($try = 1; $try -le 8; $try++) {
+    $errFile = [IO.Path]::GetTempFileName(); $hint = ''
+    try { for ($try = 1; $try -le 8; $try++) {
         if ((Test-Path -LiteralPath $Dest) -and $Size -and (Get-Item -LiteralPath $Dest).Length -gt $Size) { Remove-Item -LiteralPath $Dest }
         if ((Test-Path -LiteralPath $Dest) -and $Size -and (Get-Item -LiteralPath $Dest).Length -eq $Size) { return }
         # Manche Verbindungen bleiben zäh hängen. Die ersten Versuche brechen dann ab und machen mit einer frischen Verbindung weiter.
         $slow = if ($try -le 3) { '1500000' } else { '1000' }
-        $argv = @('-sSL', '--fail', '--ssl-revoke-best-effort', '--connect-timeout', '20', '--speed-limit', $slow, '--speed-time', '60', '-C', '-', '-o', "`"$Dest`"") + (Get-ProxyArgs $Url) + @("`"$Url`"")
+        $argv = @('-sSL', '--fail', '--ssl-revoke-best-effort', '--stderr', "`"$errFile`"", '--connect-timeout', '20', '--speed-limit', $slow, '--speed-time', '60', '-C', '-', '-o', "`"$Dest`"") + (Get-ProxyArgs $Url) + @("`"$Url`"")
         $p = Start-Process $curl -ArgumentList $argv -PassThru -WindowStyle Hidden
         $null = $p.Handle
         $t0 = Get-Date; $b0 = if (Test-Path -LiteralPath $Dest) { (Get-Item -LiteralPath $Dest).Length } else { 0 }
@@ -180,13 +216,16 @@ function Invoke-Download([string]$Url, [string]$Dest, [long]$Size, [string]$Labe
             }
         } finally { if (-not $p.HasExited) { $p.Kill() } }
         if ($p.ExitCode -eq 0) { return }
+        $hint = Get-CurlHint $p.ExitCode ([IO.File]::ReadAllText($errFile))
+        if ($hint -match 'verlangt eine Anmeldung') { throw $hint }
         if ($p.ExitCode -eq 22) { throw "Nicht gefunden oder gesperrt: $Url" }
         # Kam noch gar nichts an, ist die Seite meist gesperrt. Dann schnell zur nächsten Quelle.
         $got = (Test-Path -LiteralPath $Dest) -and (Get-Item -LiteralPath $Dest).Length -gt 0
         if (-not $got -and $try -ge 2) { break }
         Start-Sleep -Seconds ([math]::Min(30, 3 * $try))
     }
-    throw "Download fehlgeschlagen (curl-Fehler $($p.ExitCode)): $Url"
+    } finally { Remove-Item -LiteralPath $errFile -ErrorAction SilentlyContinue }
+    throw "Download fehlgeschlagen (curl-Fehler $($p.ExitCode)). $hint`n$Url"
 }
 # Kopiert eine oder mehrere Quelldateien hintereinander und prüft dabei die SHA-256-Summe. Dest leer = nur prüfen.
 function Copy-Verified([string[]]$Sources, [string]$Dest, [long]$Size, [string]$Sha, [string]$Label) {

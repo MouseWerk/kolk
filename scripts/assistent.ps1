@@ -32,7 +32,7 @@ $xaml = @'
      <TextBlock x:Name="ModelHint" Style="{StaticResource P}" Margin="0,8,0,16"/>
      <TextBlock Text="Ordner" FontWeight="SemiBold" Margin="0,0,0,7"/><DockPanel><Button x:Name="Browse" DockPanel.Dock="Right" Content="Ändern" Margin="8,0,0,0" Padding="16,7"/><TextBox x:Name="Path" Padding="9,8" VerticalContentAlignment="Center"/></DockPanel>
      <TextBlock x:Name="Err1" Style="{StaticResource P}" Foreground="#A8321F" Margin="0,10,0,0"/></StackPanel>
-    <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Right"><Button x:Name="Go" Style="{StaticResource Main}" Content="Installieren"/></StackPanel></DockPanel>
+    <DockPanel VerticalAlignment="Bottom" LastChildFill="False"><StackPanel DockPanel.Dock="Left"><TextBlock Text="Proxy (leer = automatisch aus Windows)" Foreground="#586876" FontSize="12.5" Margin="0,0,0,5"/><TextBox x:Name="Proxy" Width="330" Padding="9,7" VerticalContentAlignment="Center" ToolTip="Zum Beispiel proxy.firma.de:8080"/></StackPanel><Button x:Name="Go" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource Main}" Content="Installieren"/></DockPanel></DockPanel>
    <DockPanel x:Name="P2" Visibility="Collapsed">
     <StackPanel DockPanel.Dock="Top"><TextBlock x:Name="WorkH" Style="{StaticResource H}" Text="Installation läuft"/><TextBlock x:Name="WorkP" Style="{StaticResource P}" Text="Du kannst nebenbei weiterarbeiten. Ein abgebrochener Download geht später an derselben Stelle weiter."/>
      <ProgressBar x:Name="Bar" Height="12" Margin="0,46,0,14" Foreground="#00406E" Background="#DAE3EA" BorderThickness="0"/><TextBlock x:Name="Now" TextWrapping="Wrap"/>
@@ -54,6 +54,7 @@ foreach ($m in [regex]::Matches($xaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Va
 $global:KI.Console = $false
 $script:man = Read-Json (Join-Path $SourceDir 'manifest.json'); $script:job = $null; $script:hw = $null; $script:app = $SourceDir
 $ui.Ver.Text = "Version $($man.version)"; $ui.Path.Text = $Root
+Restore-Proxy $Root; if ($env:HTTPS_PROXY) { $ui.Proxy.Text = Hide-ProxyLogin $env:HTTPS_PROXY }; $script:proxyShown = $ui.Proxy.Text
 function Show-Page([int]$n) {
     foreach ($i in 1..3) { $ui["P$i"].Visibility = if ($i -eq $n) { 'Visible' } else { 'Collapsed' }; $ui["S$i"].Foreground = if ($i -eq $n) { '#FFFFFF' } else { '#9DC3DE' }; $ui["S$i"].FontWeight = if ($i -eq $n) { 'SemiBold' } else { 'Normal' } }
 }
@@ -113,6 +114,10 @@ function Start-Install([string]$Src, [string]$Id, [string]$Title, [bool]$Managin
 $ui.Go.Add_Click({
         $t = $ui.Path.Text.Trim(); if (-not [IO.Path]::IsPathRooted($t)) { $ui.Err1.Text = 'Bitte einen vollständigen Ordnerpfad angeben.'; return }
         if ((Test-Path -LiteralPath $t) -and @(Get-ChildItem -LiteralPath $t -Force).Count -and -not (Test-Path -LiteralPath (Join-Path $t 'app'))) { $ui.Err1.Text = 'Dieser Ordner enthält schon andere Dateien. Bitte einen leeren Ordner wählen.'; return }
+        if ($ui.Proxy.Text.Trim() -ne $script:proxyShown) {
+            $env:HTTPS_PROXY = $null; $pf = Join-Path $t 'state\proxy.txt'; if (Test-Path -LiteralPath $pf) { Remove-Item -LiteralPath $pf }
+            try { Set-Proxy $ui.Proxy.Text } catch { $ui.Err1.Text = $_.Exception.Message; return }; $script:proxyShown = $ui.Proxy.Text.Trim()
+        }
         $ui.Err1.Text = ''; Start-Install $(if ($Mode -eq 'manage') { $script:app } else { $SourceDir }) $ui.Model.SelectedItem.Tag.id 'Installation läuft' ($Mode -eq 'manage')
     })
 $ui.Browse.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $ui.Path.Text = Join-Path $d.SelectedPath 'LokaleKI' } })
