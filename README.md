@@ -3,7 +3,7 @@
 <p align="center"><b>KI-Chat und Coding-Agent, die nur auf deinem Windows-PC laufen.</b><br>Ohne Cloud, ohne Admin-Rechte, auf Wunsch ganz ohne Internet.</p>
 <p align="center">
 <a href="https://github.com/MouseWerk/kolk/releases/latest"><img src="https://img.shields.io/github/v/release/MouseWerk/kolk?label=Version&color=00406e" alt="Aktuelle Version"></a>
-<a href="https://github.com/MouseWerk/kolk/actions/workflows/pruefen.yml"><img src="https://img.shields.io/github/actions/workflow/status/MouseWerk/kolk/pruefen.yml?branch=main&label=Tests" alt="Teststatus"></a>
+<a href="https://github.com/MouseWerk/kolk/actions/workflows/pruefen.yml"><img src="https://img.shields.io/github/actions/workflow/status/MouseWerk/kolk/pruefen.yml?branch=main&label=Tests&color=00406e" alt="Teststatus"></a>
 <img src="https://img.shields.io/badge/Windows-10%20und%2011-00406e" alt="Windows 10 und 11">
 </p>
 
