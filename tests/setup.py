@@ -44,6 +44,9 @@ check("keine Skripte installiert", not list((root / "app").rglob("*.ps1")) and n
 check("Eintrag in den Windows-Apps", os.path.samefile(entry() or ".", root)) if not links else None
 subprocess.run([app, "stop"], stdin=subprocess.DEVNULL)
 check("stop beendet den Dienst", servers() == before and not (root / "state/server.json").exists())
+# Wie nach echter Nutzung: OpenCode legt schreibgeschützte Git-Dateien ab.
+locked = root / "agent-daten/data/opencode/snapshot/objekt"
+locked.parent.mkdir(parents=True, exist_ok=True); locked.write_text("x"); locked.chmod(0o444)
 subprocess.run([app, "deinstallieren", "/S"], stdin=subprocess.DEVNULL)
 for _ in range(60):
     if not root.exists():

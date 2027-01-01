@@ -65,7 +65,15 @@ namespace Kolk {
         }
         public static string ReadTrim(string path) { try { return File.Exists(path) ? File.ReadAllText(path).Trim() : ""; } catch { return ""; } }
         public static void Del(string path) { if (File.Exists(path)) File.Delete(path); }
-        public static void DelDir(string path) { if (Directory.Exists(path)) Directory.Delete(path, true); }
+        /// Git und OpenCode legen schreibgeschützte Dateien an, die Windows sonst nicht löscht. Verknüpfte Ordner werden nicht betreten.
+        public static void DelDir(string path) { if (!Directory.Exists(path)) return; Unlock(new DirectoryInfo(path)); Directory.Delete(path, true); }
+        static void Unlock(DirectoryInfo d) {
+            foreach (var e in d.EnumerateFileSystemInfos()) {
+                if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((e.Attributes & FileAttributes.ReadOnly) != 0) e.Attributes &= ~FileAttributes.ReadOnly;
+                if (e is DirectoryInfo sub) Unlock(sub);
+            }
+        }
         public static string System32(string exe) => Path.Combine(Environment.SystemDirectory, exe);
         public static string Quote(string s) {
             if (s.Length > 0 && s.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return s;

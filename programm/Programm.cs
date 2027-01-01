@@ -35,9 +35,11 @@ namespace Kolk {
                     string copy = Path.Combine(Path.GetTempPath(), "Kolk-Entfernen.exe"); Attached.CopyBare(copy); Util.Start(copy, new[] { "entfernen", "-Root", root.Dir }.Concat(still ? new[] { "/S" } : new string[0]), Path.GetTempPath()).Dispose(); return 0;
                 }
                 if (cmd == "entfernen") {
-                    Setup.Uninstall(root); if (!still) MessageBox.Show("Kolk ist entfernt.", "Kolk", MessageBoxButton.OK, MessageBoxImage.Information);
-                    // Die Kopie im Temp-Ordner räumt sich kurz nach dem Ende selbst weg.
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Util.System32("cmd.exe"), $"/c ping -n 3 127.0.0.1 >nul & del \"{Attached.Exe}\"") { UseShellExecute = false, CreateNoWindow = true }).Dispose(); return 0;
+                    try { Setup.Uninstall(root); if (!still) MessageBox.Show("Kolk ist entfernt.", "Kolk", MessageBoxButton.OK, MessageBoxImage.Information); }
+                    finally { // Die Kopie im Temp-Ordner räumt sich kurz nach dem Ende selbst weg.
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Util.System32("cmd.exe"), $"/c ping -n 3 127.0.0.1 >nul & del \"{Attached.Exe}\"") { UseShellExecute = false, CreateNoWindow = true }).Dispose();
+                    }
+                    return 0;
                 }
                 if (still) {
                     var b = new StringBuilder(); Work.Log = s => { b.AppendLine(s); File.WriteAllText(log, b.ToString(), Encoding.UTF8); };
