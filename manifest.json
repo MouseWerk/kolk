@@ -272,7 +272,7 @@
       "minRamGiB": 15,
       "gpuMiB": 8690,
       "ramMiB": 9300,
-      "kvBytes": 28672,
+      "kvBytes": 15232, "cacheType": "q8_0",
       "draftMiB": 0,
       "effort": "",
       "files": [

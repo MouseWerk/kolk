@@ -21,9 +21,11 @@ namespace Kolk {
             foreach (var c in cases) foreach (string src in new[] { "HF", "Ollama" }) {
                 var hw = new Hardware { Gpus = c.g.ToList(), RamGiB = c.ram }; var p = Catalog.Select(man, hw); if (src == "Ollama" && (p = Catalog.Ollama(p)) == null) continue; string rt = Catalog.Runtimes(hw)[0], info = ""; bool ok = p?["id"].S == c.id && rt == c.rt;
                 if (p != null) {
-                    int vram = rt == "cpu" ? 0 : (int)(c.g[0].VramMiB * 0.92), ram = (int)(c.ram * 1024 * 0.6), last = int.MaxValue, lv = 0; Plan x;
-                    do { x = Plan.Make(p, vram, ram, lv, true); if (lv == 0) info = $"{p["id"].S,-13}{src,-7}{rt,-7}Kontext {x.Ctx}{(x.Draft ? " + Turbo" : "")}, {(x.OnGpu ? "ganz auf GPU" : x.CpuOnly ? "Prozessor" : "geteilt")}"; if (x.Ctx > last || x.Ctx < 16384) ok = false; last = x.Ctx; } while (!x.GiveUp && ++lv < 20);
-                    if (lv >= 20) ok = false;
+                    int vram = rt == "cpu" ? 0 : (int)(c.g[0].VramMiB * 0.92), ram = (int)(c.ram * 1024 * 0.6), last = int.MaxValue, lv = 0, n = 0; bool draft = true; Plan x;
+                    do { x = Plan.Make(p, vram, ram, lv, draft); if (n == 0) info = $"{p["id"].S,-13}{src,-7}{rt,-7}Kontext {x.Ctx}{(x.Draft ? " + Turbo" : "")}, {(x.OnGpu ? "ganz auf GPU" : x.CpuOnly ? "Prozessor" : "geteilt")}"; if (x.Ctx > last || x.Ctx < 16384) ok = false; last = x.Ctx; lv = x.Draft ? x.Step : x.Step + 1; if (x.Draft) draft = false; } while (!x.GiveUp && ++n < 20);
+                    if (n >= 20) ok = false;
+                    // Ein früherer Speicherfehler darf nicht zum Aufgeben führen, nur weil später weniger Speicher frei ist.
+                    x = Plan.Make(p, 0, ram, 4, false); if (x.GiveUp || x.Ctx < 32768) ok = false;
                 }
                 Check(c.n, ok, info);
             }

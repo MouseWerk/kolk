@@ -54,9 +54,12 @@ namespace Kolk {
             // Relative Pfade: so stören weder Leerzeichen noch Umlaute im Benutzernamen.
             var a = new List<string> { "-m", "models/" + p["files"].List[0]["name"].S, "--alias", "ki", "--host", "127.0.0.1", "--port", "" + port, "-c", "" + plan.Ctx, "-np", "1", "--fit", "on", "--fit-target", "" + reserve,
                 "--cache-ram", "" + (int)Math.Min(4096, ramGiB * 1024 / 8), "--ctx-checkpoints", "8", "--cors-origins", "localhost", "--sleep-idle-seconds", "1200", "--offline", "--log-file", "logs/server.log" };
+            if (p.Has("cacheType")) a.AddRange(new[] { "-ctk", p["cacheType"].S, "-ctv", p["cacheType"].S });
             if (plan.CpuOnly) a.AddRange(new[] { "--device", "none" });
             if (plan.Draft) a.AddRange(new[] { "--model-draft", "models/" + p["draft"]["name"].S, "-ngld", "99", "--spec-type", "draft-dflash", "--spec-draft-n-max", "8" });
             if (p["effort"].S != "") a.AddRange(new[] { "--reasoning-effort", p["effort"].S });
+            // Bei kleinem Kontext darf das Nachdenken nicht den ganzen Platz für die Antwort verbrauchen.
+            if (plan.Ctx < 65536) a.AddRange(new[] { "--reasoning-budget", "" + plan.Ctx / 8, "--reasoning-budget-message", "\nIch antworte jetzt." });
             if (File.Exists(log)) { Util.Del(log + ".alt"); File.Move(log, log + ".alt"); }
             return Util.Start(r.P($@"runtime\{inst["runtimeDir"].S}\llama-server.exe"), a, r.Dir);
         }
@@ -67,7 +70,8 @@ namespace Kolk {
                 int me = Process.GetCurrentProcess().Id; string stop = StopFile(r);
                 try {
                     Util.Del(stop); var inst = r.Install; var prof = inst["profile"]; var hw = Hardware.Detect(); var t = J.Try(TuneFile(r)) ?? J.Obj("level", 0, "draft", true, "profile", "");
-                    if (t["profile"].S != prof["id"].S) { t.Set("level", 0); t.Set("profile", prof["id"].S); }
+                    // Ein Speicherfehler kann an einem Spiel oder anderen Programm gelegen haben. Nach einer Woche wird wieder der Bestwert versucht.
+                    if (t["profile"].S != prof["id"].S || t["level"].I > 0 && t["day"].N < DateTime.UtcNow.Ticks / TimeSpan.TicksPerDay - 7) { t.Set("level", 0); t.Set("profile", prof["id"].S); }
                     Local.Stop(Local.Ours(r, r.State?["pid"].I ?? 0, "llama-server")); int port = Local.FreePort(18080, 18099), crashes = 0;
                     while (!File.Exists(stop)) {
                         var v = inst["runtime"].S == "cpu" ? new Vram() : Vram.Detect(r.P(@"runtime\" + inst["runtimeDir"].S)); var plan = Plan.Make(prof, v.Free, Hardware.FreeRamMiB(), t["level"].I, t["draft"].B);
@@ -80,12 +84,16 @@ namespace Kolk {
                             else {
                                 int ctx = plan.Ctx; try { ctx = Local.Call(port, "/props", null, 20)["default_generation_settings"]["n_ctx"].I; } catch { }
                                 t.Save(TuneFile(r)); bool tight = !plan.OnGpu && v.Total >= prof["gpuMiB"].N + 1200;
-                                J.Obj("status", "bereit", "supervisor", me, "pid", p.Id, "port", port, "ctx", ctx, "level", t["level"].I, "draft", plan.Draft, "knapp", tight, "model", prof["title"].S, "since", DateTime.Now.ToString("s")).Save(StateFile(r));
+                                var ready = J.Obj("status", "bereit", "supervisor", me, "pid", p.Id, "port", port, "ctx", ctx, "level", t["level"].I, "draft", plan.Draft, "knapp", tight, "model", prof["title"].S, "since", DateTime.Now.ToString("s")); ready.Save(StateFile(r));
+                                // Ein offenes Kolk Code erfährt die neue Kontextgröße sofort, OpenCode liest die Datei von selbst neu ein.
+                                if (File.Exists(r.P(@"state\fenster.json"))) try { Agent.Configure(r, ready, prof); } catch (IOException) { }
                                 var since = DateTime.UtcNow; while (!p.WaitForExit(700)) if (File.Exists(stop)) { Local.Stop(p); break; }
                                 if (!File.Exists(stop) && (DateTime.UtcNow - since).TotalMinutes > 60) crashes = 0;
                             }
                             if (File.Exists(stop)) break;
-                            crashes++; t.Set("level", t["level"].I + 1); t.Save(TuneFile(r));
+                            // Ein einzelner Absturz im Betrieb kann Zufall sein. Erst beim zweiten Mal wird gespart.
+                            if (!up || crashes > 0) { t.Set("level", plan.Draft ? plan.Step : plan.Step + 1); if (plan.Draft) t.Set("draft", false); t.Set("day", DateTime.UtcNow.Ticks / TimeSpan.TicksPerDay); t.Save(TuneFile(r)); }
+                            crashes++;
                             File.AppendAllText(r.P(@"logs\ueberwachung.log"), $"{DateTime.Now:s} Server beendet (Code {p.ExitCode}), neuer Versuch mit Stufe {t["level"].I}\r\n");
                         }
                         Thread.Sleep(1500);
@@ -127,7 +135,9 @@ namespace Kolk {
             var model = J.Obj("name", prof["title"].S, "modelID", "ki", "capabilities", J.Obj("tools", true, "input", J.Arr("text"), "output", J.Arr("text")), "limit", J.Obj("context", ctx, "input", ctx - reply, "output", reply));
             // Der automatische Sitzungstitel würde ein großes Modell lange blockieren, bevor die eigentliche Arbeit beginnt.
             var agents = J.Obj("title", J.Obj("disabled", true));
-            if (prof["efforts"].List.Count > 0) { model.Set("variants", prof["efforts"].List.Select(x => J.Obj("id", x.S, "body", J.Obj("reasoning_effort", x.S)).V).ToArray()); agents.Set("compaction", J.Obj("model", "lokal/ki#low")); }
+            // Zusammenfassen geht ohne langes Nachdenken, sonst bleibt bei kleinem Kontext kein Platz für die Zusammenfassung selbst.
+            var efforts = prof["efforts"].List.Select(x => x.S).ToList();
+            if (efforts.Count > 0) { model.Set("variants", efforts.Select(x => J.Obj("id", x, "body", J.Obj("reasoning_effort", x)).V).ToArray()); agents.Set("compaction", J.Obj("model", "lokal/ki#low")); }
             var perm = new List<object> { Rule("edit", "*", "ask"), Rule("shell", "*", "ask"), Rule("shell", "git status *", "allow"), Rule("shell", "git diff *", "allow"), Rule("shell", "git log *", "allow"), Rule("external_directory", "*", "ask"), Rule("webfetch", "*", "deny") };
             // Helfer-Agenten brauchen ein eigenes Gedächtnis. Bei wenig Platz bremsen sie nur.
             if (ctx < 65536) perm.Add(Rule("subagent", "*", "deny"));
@@ -136,12 +146,14 @@ namespace Kolk {
                     // Ohne Grafikkarte kann das Einlesen großer Dateien lange dauern. Zu kurze Grenzen würden die Anfrage doppelt stellen.
                     "settings", J.Obj("baseURL", $"http://127.0.0.1:{state["port"].I}/v1", "apiKey", "lokal", "headerTimeout", 3600000, "chunkTimeout", 3600000), "models", J.Obj("ki", model))),
                 "agents", agents, "policies", J.Arr(Rule("provider.use", "*", "deny"), Rule("provider.use", "lokal", "allow"), Rule("websearch.use", "*", "deny"), Rule("experimental.server.pair", "*", "deny")), "permissions", J.Arr(perm.ToArray()),
-                "compaction", J.Obj("auto", true, "background", false, "keep", J.Obj("tokens", Math.Min(15000, ctx / 8)), "buffer", "20%"), "tool_output", J.Obj("max_lines", 1500, "max_bytes", (int)Math.Min(51200, ctx * 0.6)));
+                "compaction", J.Obj("auto", true, "background", false, "keep", J.Obj("tokens", Math.Min(15000, ctx / 8)), "buffer", ctx <= 32768 ? "10%" : "15%"), "tool_output", J.Obj("max_lines", 1500, "max_bytes", (int)Math.Min(51200, ctx * 0.6)));
             string dir = r.P(@"agent-daten\config\opencode"), src = Path.Combine(r.App, "opencode"), cli = Path.Combine(dir, "cli.json"), md = Path.Combine(dir, "AGENTS.md"); Directory.CreateDirectory(dir); cfg.Save(Path.Combine(dir, "opencode.json"));
             // Farbschema und Befehle kommen mit. Eine eigene cli.json bleibt unangetastet.
-            foreach (string sub in new[] { "themes", "commands" }) { Directory.CreateDirectory(Path.Combine(dir, sub)); foreach (string f in Directory.GetFiles(Path.Combine(src, sub))) File.Copy(f, Path.Combine(dir, sub, Path.GetFileName(f)), true); }
+            foreach (string sub in new[] { "themes", "commands", "plugins" }) { Directory.CreateDirectory(Path.Combine(dir, sub)); foreach (string f in Directory.GetFiles(Path.Combine(src, sub))) File.Copy(f, Path.Combine(dir, sub, Path.GetFileName(f)), true); }
             if (!File.Exists(cli)) File.Copy(Path.Combine(src, "cli.json"), cli);
-            if (!File.Exists(md)) Util.Write(md, "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.\nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.\nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.\n");
+            // Eine selbst geänderte Anweisung bleibt, die mitgelieferte alte wird ersetzt.
+            const string rules = "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.\nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.\nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.\n", more = "Nach einer Zusammenfassung des Gesprächs gilt immer die letzte Nachricht des Nutzers. Erledigtes nicht wiederholen und schon gelesene Dateien nicht noch einmal komplett lesen.\nNeue Funktionen mit edit ans Ende einer Datei setzen, nie eine große Datei komplett neu schreiben.\n";
+            if (!File.Exists(md) || File.ReadAllText(md).Replace("\r\n", "\n") == rules) Util.Write(md, rules + more);
         }
         public static Dictionary<string, string> Env(Root r) {
             string d = r.P("agent-daten"), no = Environment.GetEnvironmentVariable("NO_PROXY") ?? "";

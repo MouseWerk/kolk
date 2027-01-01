@@ -48,7 +48,7 @@ namespace Kolk {
 
             Work.Phase = 3; Work.Report("Programmdateien werden eingerichtet"); string ver = Manifest["version"].S, cur = r.P(@"app\aktuell.txt"), prev = r.Version, app = r.P(@"app\" + ver), file = Path.Combine(app, "install.json"), backup = File.Exists(file) ? File.ReadAllText(file) : null, old = prev != "" && prev != ver && File.Exists(r.P($@"app\{prev}\Kolk.exe")) ? prev : null;
             Directory.CreateDirectory(app);
-            foreach (string n in Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(x => !x.EndsWith(".xaml") && !x.EndsWith(".js"))) { string t = Path.Combine(app, n.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(t)); try { using (var i = Res(n)) using (var o = File.Create(t)) i.CopyTo(o); } catch (IOException) when (File.Exists(t)) { } }
+            foreach (string n in Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(x => x != "Fenster.xaml" && x != "chat.js")) { string t = Path.Combine(app, n.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(t)); try { using (var i = Res(n)) using (var o = File.Create(t)) i.CopyTo(o); } catch (IOException) when (File.Exists(t)) { } }
             byte[] before = File.Exists(r.Exe) ? File.ReadAllBytes(r.Exe) : null; string bare = Path.Combine(app, "Kolk.exe"); if (!Same(Attached.Exe, bare)) Attached.CopyBare(bare); Activate(r, bare);
             var info = J.Obj("version", ver, "installed", DateTime.Now.ToString("s"), "runtime", rt, "runtimeDir", rtDir, "agentDir", agentDir, "profile", prof, "hardware", hw.ToJson(), "notes", why.ToArray()); info.Save(file); Util.Write(cur, ver); Server.Forget(r); J s; double speed;
             try {

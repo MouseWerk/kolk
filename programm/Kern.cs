@@ -158,17 +158,19 @@ namespace Kolk {
         public static string[] Runtimes(Hardware hw) => hw.Main == null ? new[] { "cpu" } : hw.Main.Vendor == "NVIDIA" ? new[] { "cuda", "vulkan", "cpu" } : new[] { "vulkan", "cpu" };
     }
 
-    /// Stufe 0 = Bestwert. Jeder Speicherfehler erhöht die Stufe: erst ohne Turbo-Modell, dann weniger Kontext, zuletzt nur Prozessor.
+    /// level ist die kleinste erlaubte Stufe der Leiter. 0 = nur der freie Speicher entscheidet. Nach einem Speicherfehler fällt erst das
+    /// Turbo-Modell weg, dann geht es von der benutzten Stufe aus eine tiefer. Stufe 7 rechnet nur mit dem Prozessor, danach ist Schluss.
     sealed class Plan {
         static readonly int[] Ladder = { 131072, 98304, 65536, 49152, 32768, 24576, 16384 };
-        public int Ctx; public bool Draft, OnGpu, CpuOnly, GiveUp;
+        public int Ctx, Step; public bool Draft, OnGpu, CpuOnly, GiveUp;
         public static Plan Make(J p, int vram, int ram, int level, bool draftWanted) {
             double max = p.Has("maxCtx") ? p["maxCtx"].N : Ladder[0], gpu = p["gpuMiB"].N, kv = p["kvBytes"].N; bool onGpu = vram >= gpu + 1200;
             // Passt das Modell nicht ganz auf die Karte, teilen sich Grafik- und Arbeitsspeicher die Last.
-            double avail = onGpu ? vram - gpu - 1200 : ram - p["ramMiB"].N - 1500 + Math.Max(0, vram - 1200); bool draft = false; int steps = level, i = 0;
-            if (onGpu && draftWanted && p.Has("draft") && (avail - p["draftMiB"].N) * 1048576 >= 65536 * kv) { avail -= p["draftMiB"].N; if (level == 0) draft = true; else steps--; }
-            while (i < Ladder.Length - 1 && (Ladder[i] > max || Ladder[i] * kv > avail * 1048576)) i++;
-            int t = i + steps; return new Plan { Ctx = Ladder[Math.Min(t, Ladder.Length - 1)], Draft = draft, OnGpu = onGpu, CpuOnly = vram <= 0 || t > Ladder.Length - 1, GiveUp = t > Ladder.Length };
+            double avail = onGpu ? vram - gpu - 1200 : ram - p["ramMiB"].N - 1500 + Math.Max(0, vram - 1200); bool draft = false; int i = 0;
+            if (onGpu && draftWanted && p.Has("draft") && (avail - p["draftMiB"].N) * 1048576 >= 65536 * kv) { avail -= p["draftMiB"].N; draft = true; }
+            // 32768 ist der kleinste Startwert. Darunter reicht es für den Coding-Agenten kaum, und gespart wären nur etwa 200 MB. Kleiner wird es erst nach einem Speicherfehler.
+            while (i < 4 && (Ladder[i] > max || Ladder[i] * kv > avail * 1048576)) i++;
+            int t = Math.Max(i, level); return new Plan { Step = t, Ctx = Ladder[Math.Min(t, Ladder.Length - 1)], Draft = draft, OnGpu = onGpu, CpuOnly = vram <= 0 || t > Ladder.Length - 1, GiveUp = t > Ladder.Length };
         }
     }
 }

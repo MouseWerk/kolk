@@ -84,8 +84,10 @@ Belegen andere Programme wie Spiele oder 3D-Editoren viel Grafikspeicher, wird e
 ## Schutz vor Kontext- und Speicherfehlern
 
 - Die Kontextgröße richtet sich nach dem Speicher, der beim Start wirklich frei ist. Grafikspeicher, den andere Programme belegen, zählt nicht mit.
-- OpenCode kennt die echte Kontextgröße und fasst alte Teile zusammen, bevor sie voll ist.
-- Stürzt der KI-Server ab, startet er von selbst mit kleineren Werten neu und merkt sich das. **Neu anpassen** setzt es zurück.
+- Der Coding-Agent kennt die echte Kontextgröße und fasst alte Teile von selbst zusammen, bevor sie voll ist. Große Dateien liest er in Abschnitten, die zu deinem PC passen.
+- Auch lange Chats laufen weiter: Passt der Verlauf nicht mehr, lässt Kolk die ältesten Nachrichten weg und sagt das.
+- Mindestens 32.768 Token Kontext zum Start, auch ohne Grafikkarte. Nur wenn der Speicher wirklich nicht reicht, geht es bis 16.384 herunter.
+- Stürzt der KI-Server ab, startet er von selbst neu, bei Wiederholung mit kleineren Werten. Nach einer Woche wird wieder der Bestwert versucht, **Neu anpassen** macht das sofort.
 - Ein Turbo-Modell läuft nur mit, wenn genug Grafikspeicher frei ist und es im Test auf diesem PC mindestens 10 % schneller war.
 - Nach 20 Minuten Pause gibt der Server den Grafikspeicher frei.
 

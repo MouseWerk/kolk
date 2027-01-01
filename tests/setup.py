@@ -39,8 +39,9 @@ body = json.dumps({"messages": [{"role": "user", "content": "Antworte nur mit de
 r = json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f"http://127.0.0.1:{state['port']}/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=300))
 check("Modell antwortet", r["usage"]["completion_tokens"] > 0, r["choices"][0]["message"]["content"].strip())
 check("Kolk.exe ohne Anhang", app.stat().st_size < 5e6, f"{app.stat().st_size / 1e6:.1f} MB")
+check("OpenCode-Erweiterung installiert", len(list((root / "app").rglob("opencode/plugins/kolk.js"))) == 1)
 check("keine Skripte installiert", not list((root / "app").rglob("*.ps1")) and not list(root.glob("*.cmd")))
-check("Eintrag in den Windows-Apps", entry() == str(root)) if not links else None
+check("Eintrag in den Windows-Apps", os.path.samefile(entry() or ".", root)) if not links else None
 subprocess.run([app, "stop"], stdin=subprocess.DEVNULL)
 check("stop beendet den Dienst", servers() == before and not (root / "state/server.json").exists())
 subprocess.run([app, "deinstallieren", "/S"], stdin=subprocess.DEVNULL)
