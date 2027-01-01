@@ -74,16 +74,16 @@ namespace Kolk {
                     if (t["profile"].S != prof["id"].S || t["level"].I > 0 && t["day"].N < DateTime.UtcNow.Ticks / TimeSpan.TicksPerDay - 7) { t.Set("level", 0); t.Set("profile", prof["id"].S); }
                     Local.Stop(Local.Ours(r, r.State?["pid"].I ?? 0, "llama-server")); int port = Local.FreePort(18080, 18099), crashes = 0;
                     while (!File.Exists(stop)) {
-                        var v = inst["runtime"].S == "cpu" ? new Vram() : Vram.Detect(r.P(@"runtime\" + inst["runtimeDir"].S)); var plan = Plan.Make(prof, v.Free, Hardware.FreeRamMiB(), t["level"].I, t["draft"].B);
+                        var v = inst["runtime"].S == "cpu" ? new Vram() : Vram.Detect(r.P(@"runtime\" + inst["runtimeDir"].S)); var plan = Plan.Make(prof, v.Free, Hardware.FreeRamMiB(), t["level"].I, t["draft"].B, v.Spare);
                         if (plan.GiveUp || crashes >= 10) throw new Exception("Das Modell passt nicht in den freien Speicher. Bitte andere Programme schließen oder in Kolk ein kleineres Modell wählen.");
                         J.Obj("status", "laedt", "supervisor", me, "port", port, "ctx", plan.Ctx).Save(StateFile(r));
-                        using (var p = Launch(r, inst, plan, port, hw.RamGiB, 700 + v.Hidden)) {
+                        using (var p = Launch(r, inst, plan, port, hw.RamGiB, 700 + v.Spare + v.Hidden)) {
                             bool up = false; var end = DateTime.UtcNow.AddMinutes(15);
                             while (!up && DateTime.UtcNow < end && !File.Exists(stop) && !p.WaitForExit(500)) up = Local.Ok(port, "/health");
                             if (!up) Local.Stop(p);
                             else {
                                 int ctx = plan.Ctx; try { ctx = Local.Call(port, "/props", null, 20)["default_generation_settings"]["n_ctx"].I; } catch { }
-                                t.Save(TuneFile(r)); bool tight = !plan.OnGpu && v.Total >= prof["gpuMiB"].N + 1200;
+                                t.Save(TuneFile(r)); bool tight = v.Total >= prof["gpuMiB"].N + 1200 && (!plan.OnGpu || Plan.Make(prof, v.Total - 1000, 0, t["level"].I, t["draft"].B).Ctx > plan.Ctx);
                                 var ready = J.Obj("status", "bereit", "supervisor", me, "pid", p.Id, "port", port, "ctx", ctx, "level", t["level"].I, "draft", plan.Draft, "knapp", tight, "model", prof["title"].S, "since", DateTime.Now.ToString("s")); ready.Save(StateFile(r));
                                 // Ein offenes Kolk Code erfährt die neue Kontextgröße sofort, OpenCode liest die Datei von selbst neu ein.
                                 if (File.Exists(r.P(@"state\fenster.json"))) try { Agent.Configure(r, ready, prof); } catch (IOException) { }

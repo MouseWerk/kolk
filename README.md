@@ -79,7 +79,7 @@ Gemessen auf einem PC mit RTX 5080 (16 GB), Ryzen 7 5800X und 32 GB RAM. Andere 
 | Qwen4 35B-A3B (passt nicht ganz in die Grafikkarte) | 11 bis 36 |
 | Nemotron 3.5 Bolt E4B | 116 bis 161 |
 
-Belegen andere Programme wie Spiele oder 3D-Editoren viel Grafikspeicher, wird es deutlich langsamer. Kolk zeigt dann einen Hinweis. An die großen Cloud-Modelle kommt ein lokales Modell bei schweren Aufgaben nicht heran.
+Belegen andere Programme wie Spiele oder 3D-Editoren viel Grafikspeicher, wird es deutlich langsamer. Kolk hält dann mehr Reserve frei, nimmt einen kleineren Kontext und zeigt einen Hinweis. An die großen Cloud-Modelle kommt ein lokales Modell bei schweren Aufgaben nicht heran.
 
 ## Schutz vor Kontext- und Speicherfehlern
 

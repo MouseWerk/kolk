@@ -29,6 +29,8 @@ namespace Kolk {
                 }
                 Check(c.n, ok, info);
             }
+            var gl = Catalog.ById(man, "glimmer"); Plan free = Plan.Make(gl, 15000, 20000, 0, false), busy = Plan.Make(gl, 11900, 12000, 0, false, 800);
+            Check("Spiel läuft nebenher", free.Ctx == 131072 && busy.OnGpu && busy.Ctx == 32768, $"Kontext {free.Ctx} -> {busy.Ctx}, bleibt ganz auf GPU");
             var all = man["profiles"].List.SelectMany(p => { var a = Catalog.Ollama(p); return Catalog.Files(p).Concat(a == null ? new List<J>() : Catalog.Files(a)); }).Concat(Catalog.Programs(man)).ToList();
             Check("Katalog vollständig", all.Count > 15 && all.All(f => Regex.IsMatch(f["sha256"].S, "^[0-9a-f]{64}$") && f["size"].L > 0 && f["url"].S.StartsWith("https://")), all.Count + " Dateien");
         }

@@ -130,7 +130,7 @@ namespace Kolk {
         void ShowDone(string head, string text, bool manage) { var i = root.Install; T("RModel").Text = i["profile"]["title"].S; T("RSpeed").Text = $"{i["speed"].N:N0} Token pro Sekunde"; T("RCtx").Text = $"{i["ctx"].I:N0} Token"; T("DoneH").Text = head; T("DoneP").Text = text; See("Manage", manage); string d = root.LastFolder; T("Proj").Text = d == null ? "Projektordner wählen und loslegen" : "Weiter in " + d; B("Folder").Visibility = d == null ? Visibility.Hidden : Visibility.Visible; Page(3); }
         void Manage(string text = null) {
             // Belegen andere Programme so viel Grafikspeicher, dass das Modell nicht mehr ganz auf die Karte passt, wird es langsam. Das soll man sehen.
-            T("Ver").Text = "Version " + root.Version; if (text == null) text = root.State?["knapp"].B == true ? "Andere Programme belegen gerade viel Grafikspeicher, deshalb läuft die KI langsamer. Schließe sie und klicke auf \"Speicher freigeben\", dann startet sie wieder mit voller Leistung." : "Alles läuft nur auf diesem PC."; ShowDone("Was möchtest du machen?", text, true);
+            T("Ver").Text = "Version " + root.Version; if (text == null) text = root.State?["knapp"].B == true ? "Andere Programme belegen gerade viel Grafikspeicher, deshalb läuft die KI langsamer oder mit kleinerem Gedächtnis. Schließe sie und klicke auf \"Speicher freigeben\", dann startet sie wieder mit voller Leistung." : "Alles läuft nur auf diesem PC."; ShowDone("Was möchtest du machen?", text, true);
         }
         void Go() {
             string t = X("Path").Text.Trim(); T("Err1").Text = ""; if (Chosen == null) return;

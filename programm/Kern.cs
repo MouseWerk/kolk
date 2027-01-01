@@ -134,6 +134,8 @@ namespace Kolk {
 
     sealed class Vram {
         public int Free, Hidden, Total;
+        /// Nutzen andere Programme die Karte mit, schwankt ihr Bedarf. Mit zu wenig Reserve lagert Windows aus. Gemessen mit einem Spiel nebenher: 39 statt 11 Token/s.
+        public int Spare => Hidden > 1000 ? 800 : 0;
         /// Windows meldet den KI-Programmen auch Speicher als frei, den andere Programme gerade nutzen. Wird der belegt,
         /// lagert Windows aus und alles wird extrem langsam. Deshalb zählt der kleinere Wert aus Meldung und echter Belegung.
         public static Vram Detect(string runtimeDir) {
@@ -171,10 +173,10 @@ namespace Kolk {
     sealed class Plan {
         static readonly int[] Ladder = { 131072, 98304, 65536, 49152, 32768, 24576, 16384 };
         public int Ctx, Step; public bool Draft, OnGpu, CpuOnly, GiveUp;
-        public static Plan Make(J p, int vram, int ram, int level, bool draftWanted) {
+        public static Plan Make(J p, int vram, int ram, int level, bool draftWanted, int spare = 0) {
             double max = p.Has("maxCtx") ? p["maxCtx"].N : Ladder[0], gpu = p["gpuMiB"].N, kv = p["kvBytes"].N; bool onGpu = vram >= gpu + 1200;
             // Passt das Modell nicht ganz auf die Karte, teilen sich Grafik- und Arbeitsspeicher die Last.
-            double avail = onGpu ? vram - gpu - 1200 : ram - p["ramMiB"].N - 1500 + Math.Max(0, vram - 1200); bool draft = false; int i = 0;
+            double avail = onGpu ? vram - gpu - 1200 - spare : ram - p["ramMiB"].N - 1500 + Math.Max(0, vram - 1200); bool draft = false; int i = 0;
             if (onGpu && draftWanted && p.Has("draft") && (avail - p["draftMiB"].N) * 1048576 >= 65536 * kv) { avail -= p["draftMiB"].N; draft = true; }
             // 32768 ist der kleinste Startwert. Darunter reicht es für den Coding-Agenten kaum, und gespart wären nur etwa 200 MB. Kleiner wird es erst nach einem Speicherfehler.
             while (i < 4 && (Ladder[i] > max || Ladder[i] * kv > avail * 1048576)) i++;
