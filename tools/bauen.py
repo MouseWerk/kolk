@@ -29,7 +29,7 @@ def compiler():
 
 def build(out, tmp, tests=False):
     fw = pathlib.Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319"
-    res = {"manifest.json": REPO / "manifest.json", "LICENSE": REPO / "LICENSE", "LIZENZEN.md": REPO / "LIZENZEN.md", "kolk.ico": SRC / "kolk.ico", "Fenster.xaml": SRC / "Fenster.xaml", "chat.js": SRC / "chat.js"}
+    res = {"manifest.json": REPO / "manifest.json", "LICENSE": REPO / "LICENSE", "LIZENZEN.md": REPO / "LIZENZEN.md", "kolk.ico": SRC / "kolk.ico", "Fenster.xaml": SRC / "Fenster.xaml", "chat.js": SRC / "chat.js", "code.js": SRC / "code.js"}
     res |= {f.relative_to(REPO).as_posix(): f for f in (REPO / "opencode").rglob("*") if f.is_file()}
     with zipfile.ZipFile(fetch(f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW[0]}/microsoft.web.webview2.{WEBVIEW[0]}.nupkg", WEBVIEW[1], REPO / "payload/bau/webview2.zip")) as z:
         for n in ("lib/net462/Microsoft.Web.WebView2.Core.dll", "lib/net462/Microsoft.Web.WebView2.Wpf.dll", "runtimes/win-x64/native/WebView2Loader.dll"):

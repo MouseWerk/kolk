@@ -19,12 +19,14 @@ function lines(file, offset, max) {
 export default {
   id: "kolk",
   async setup(ctx) {
+    // Ein Dienst bedient alle Projekte. Pfade gelten ab dem Ordner der jeweiligen Sitzung.
+    const full = (file) => path.resolve(ctx.location?.directory ?? ".", file);
     await ctx.tool.hook("execute.before", (event) => {
       if (event.tool !== "read" || !event.input || typeof event.input.path !== "string") return;
       const max = JSON.parse(fs.readFileSync(config, "utf8")).tool_output.max_bytes;
       let fit = Math.floor(max / 50);
       try {
-        const file = path.resolve(event.input.path);
+        const file = full(event.input.path);
         if (fs.statSync(file).isDirectory()) return;
         if (fs.statSync(file).size < 20e6) fit = lines(file, Math.max(1, event.input.offset || 1), max);
       } catch {}
@@ -34,7 +36,7 @@ export default {
     await ctx.tool.hook("execute.after", (event) => {
       if (event.tool !== "read" || event.status !== "completed" || !event.input?.limit || !event.input.path) return;
       try {
-        const total = fs.readFileSync(path.resolve(event.input.path), "utf8").replace(/\n$/, "").split("\n").length;
+        const total = fs.readFileSync(full(event.input.path), "utf8").replace(/\n$/, "").split("\n").length;
         const from = Math.max(1, event.input.offset || 1), to = from + event.input.limit - 1;
         if (to >= total) return;
         const text = `\n[UNVOLLSTÄNDIG: Die Datei hat ${total} Zeilen, hier stehen nur ${from} bis ${to}. Über den Rest ist nichts bekannt. ` +

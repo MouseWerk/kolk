@@ -15,7 +15,7 @@
 - **Code:** ein Coding-Agent ähnlich wie Claude Code. Er arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor jeder Änderung fragt er. Dahinter steckt [OpenCode](https://github.com/anomalyco/opencode).
 - **Automatische Einstellung:** Kolk erkennt Grafikkarte und Speicher, wählt das passende Modell und stellt die Kontextgröße so ein, dass der Speicher reicht.
 
-![Kolk Chat in einem eigenen Fenster](docs/chat.png)
+![Kolk mit Seitenleiste, rechts der Chat](docs/chat.png)
 
 ![Der Agent schlägt eine Änderung vor und wartet auf dein Ja](docs/ki-code.png)
 
@@ -28,7 +28,7 @@ Kolk ist ein normales Windows-Programm in einer einzigen Datei. Es braucht keine
 
 Beim ersten Start kann Windows „Der Computer wurde durch Windows geschützt“ melden, weil die Datei nicht digital signiert ist. Dann auf **Weitere Informationen** und **Trotzdem ausführen** klicken. Ob die Datei echt ist, zeigt der Vergleich mit `Pruefsummen.txt` beim Release.
 
-Danach liegen **Kolk**, **Kolk Chat** und **Kolk Code** auf dem Desktop. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
+Danach liegt **Kolk** auf dem Desktop. Chat, Code, Projekte und Einstellungen stecken in einem Fenster. Die Seitenleiste zeigt deine Chats und die Code-Sitzungen je Projekt, mit Strg+B klappst du sie ein. Kolk Code startet ohne Rückfrage im letzten Projekt, beim ersten Mal in `Dokumente\Kolk`. Einen anderen Ordner öffnest du mit dem **+** neben **Code** oder ziehst ihn auf die Seite **Projekte**. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
 
 Du brauchst Windows 10 (ab 1803) oder 11 auf einem x64-PC mit mindestens 8 GB RAM. ARM-Laptops gehen noch nicht.
 
@@ -110,7 +110,7 @@ Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und Ope
 
 ## Datenschutz
 
-- Der Server ist nur auf diesem PC erreichbar (`127.0.0.1`). Das Fenster von Kolk Code ist zusätzlich mit einem Zufallspasswort geschützt, das bei jedem Start neu ist.
+- Der Server ist nur auf diesem PC erreichbar (`127.0.0.1`). Kolk Code ist zusätzlich mit einem Zufallspasswort geschützt, das bei jedem Start neu ist.
 - In OpenCode sind alle Cloud-Anbieter, Websuche, Webabruf und automatische Updates abgeschaltet.
 - Der Agent kann Befehle mit deinen Rechten ausführen, wenn du zustimmst. Lies sie vorher.
 

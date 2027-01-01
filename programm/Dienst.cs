@@ -24,12 +24,35 @@ namespace Kolk {
         public J State => J.Try(P(@"state\server.json"));
         /// Der Schlüssel macht Sperren je Installation eindeutig, auch wenn mehrere Ordner benutzt werden.
         public string Key { get { using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(Dir.ToLowerInvariant()))).Replace("-", "").Substring(0, 12); } }
-        public string LastFolder { get { string d = Util.ReadTrim(P(@"state\ordner.txt")); return d != "" && Directory.Exists(d) ? d : null; } set => Util.Write(P(@"state\ordner.txt"), value); }
+        /// Zuletzt benutzte Projekte, das neueste zuerst. ordner.txt stammt aus älteren Versionen und bleibt für "Vorherige Version" erhalten.
+        public List<J> Projects { get { var l = J.Try(P(@"state\projekte.json"))?["projekte"].List; if (l != null) return l; string d = Util.ReadTrim(P(@"state\ordner.txt")); return d == "" ? new List<J>() : new List<J> { J.Obj("path", d, "used", File.GetLastWriteTime(P(@"state\ordner.txt")).ToString("s")) }; } }
+        void SaveProjects(IEnumerable<J> l) => J.Obj("projekte", l.Select(x => x.V).ToArray()).Save(P(@"state\projekte.json"));
+        static bool Same(J p, string dir) => string.Equals(p["path"].S.TrimEnd('\\'), dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        public void Used(string dir) { SaveProjects(new[] { J.Obj("path", dir, "used", DateTime.Now.ToString("s")) }.Concat(Projects.Where(p => !Same(p, dir))).Take(30)); Util.Write(P(@"state\ordner.txt"), dir); }
+        public void Forget(string dir) { SaveProjects(Projects.Where(p => !Same(p, dir))); if (Same(J.Obj("path", Util.ReadTrim(P(@"state\ordner.txt"))), dir)) Util.Del(P(@"state\ordner.txt")); }
+        public string LastFolder { get { string d = Projects.FirstOrDefault()?["path"].S; return !string.IsNullOrEmpty(d) && Directory.Exists(d) ? d : null; } }
+        /// Kolk Code startet ohne Rückfrage: im letzten Projekt, sonst in Dokumente\Kolk. Wechseln geht jederzeit im Fenster oder in Kolk.
+        public string WorkFolder() {
+            string last = LastFolder; if (last != null && Unfit(last) == "") return last;
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); string d = Path.Combine(docs != "" ? docs : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Kolk"); Directory.CreateDirectory(d); return d;
+        }
+        /// Warum sich ein Ordner nicht als Projekt eignet, oder leer.
+        public static string Unfit(string dir) {
+            string d = Path.GetFullPath(dir).TrimEnd('\\'), home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (!Directory.Exists(dir)) return "Den Ordner gibt es nicht mehr: " + dir;
+            if (Path.GetPathRoot(d + "\\").TrimEnd('\\').Equals(d, StringComparison.OrdinalIgnoreCase) && !d.StartsWith(@"\\")) return "Ein ganzes Laufwerk ist zu groß. Wähle bitte den Ordner deines Projekts.";
+            if (d.Equals(home, StringComparison.OrdinalIgnoreCase)) return "Das ist dein ganzer Benutzerordner. Wähle bitte den Ordner deines Projekts.";
+            if ((d + "\\").StartsWith(win + "\\", StringComparison.OrdinalIgnoreCase)) return "Der Windows-Ordner geht nicht. Wähle bitte den Ordner deines Projekts."; return "";
+        }
     }
 
     static class Local {
         static HttpWebRequest Req(int port, string path, int ms) { var r = (HttpWebRequest)WebRequest.Create($"http://127.0.0.1:{port}{path}"); r.Proxy = null; r.Timeout = r.ReadWriteTimeout = ms; return r; }
         public static bool Ok(int port, string path) { try { using (var x = (HttpWebResponse)Req(port, path, 2500).GetResponse()) return x.StatusCode == HttpStatusCode.OK; } catch { return false; } }
+        public static string Send(string method, int port, string path, string login, J body = null) {
+            var r = Req(port, path, 4000); r.Method = method; r.Headers["Authorization"] = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(login)); if (body != null) { r.ContentType = "application/json"; var b = Encoding.UTF8.GetBytes(body.ToString()); using (var o = r.GetRequestStream()) o.Write(b, 0, b.Length); }
+            using (var x = r.GetResponse()) using (var s = new StreamReader(x.GetResponseStream(), Encoding.UTF8)) return s.ReadToEnd();
+        }
         public static J Call(int port, string path, J body = null, int seconds = 600) {
             var r = Req(port, path, seconds * 1000);
             if (body != null) { r.Method = "POST"; r.ContentType = "application/json"; var b = Encoding.UTF8.GetBytes(body.ToString()); using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length); }
@@ -152,8 +175,8 @@ namespace Kolk {
             foreach (string sub in new[] { "themes", "commands", "plugins" }) { Directory.CreateDirectory(Path.Combine(dir, sub)); foreach (string f in Directory.GetFiles(Path.Combine(src, sub))) File.Copy(f, Path.Combine(dir, sub, Path.GetFileName(f)), true); }
             if (!File.Exists(cli)) File.Copy(Path.Combine(src, "cli.json"), cli);
             // Eine selbst geänderte Anweisung bleibt, die mitgelieferte alte wird ersetzt.
-            const string rules = "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.\nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.\nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.\n", more = "Nach einer Zusammenfassung des Gesprächs gilt immer die letzte Nachricht des Nutzers. Erledigtes nicht wiederholen und schon gelesene Dateien nicht noch einmal komplett lesen.\nNeue Funktionen mit edit ans Ende einer Datei setzen, nie eine große Datei komplett neu schreiben.\n";
-            if (!File.Exists(md) || File.ReadAllText(md).Replace("\r\n", "\n") == rules) Util.Write(md, rules + more);
+            const string rules = "Antworte auf Deutsch, außer der Nutzer schreibt in einer anderen Sprache.\nDer Rechner ist offline: keine Downloads und keine Paketinstallation aus dem Internet einplanen.\nLies große Dateien abschnittsweise und suche gezielt, statt alles auf einmal zu laden.\n", more = "Nach einer Zusammenfassung des Gesprächs gilt immer die letzte Nachricht des Nutzers. Erledigtes nicht wiederholen und schon gelesene Dateien nicht noch einmal komplett lesen.\nNeue Funktionen mit edit ans Ende einer Datei setzen, nie eine große Datei komplett neu schreiben.\n", who = "Du bist Kolk Code, ein Coding-Agent, der nur auf diesem PC läuft. Nenne dich auch so, wenn dich jemand fragt.\n";
+            string own = File.Exists(md) ? File.ReadAllText(md).Replace("\r\n", "\n") : rules; if (own == rules || own == rules + more) Util.Write(md, who + rules + more);
         }
         public static Dictionary<string, string> Env(Root r) {
             string d = r.P("agent-daten"), no = Environment.GetEnvironmentVariable("NO_PROXY") ?? "";
@@ -162,11 +185,37 @@ namespace Kolk {
         }
         static string Exe(Root r) => r.P($@"agent\{r.Install["agentDir"].S}\opencode.exe");
         static string WinFile(Root r) => r.P(@"state\fenster.json");
-        static J Running(Root r) { var w = J.Try(WinFile(r)); return w != null && Local.Ours(r, w["pid"].I, "opencode") != null ? w : null; }
+        public static J Running(Root r) { var w = J.Try(WinFile(r)); return w != null && Local.Ours(r, w["pid"].I, "opencode") != null ? w : null; }
         public static void Stop(Root r) { var w = Running(r); if (w != null) Local.Stop(Local.Ours(r, w["pid"].I, "opencode")); Util.Del(WinFile(r)); }
+        /// Arbeitet der Agent gerade an einer Aufgabe?
+        public static bool Busy(Root r) { var w = Running(r); if (w == null) return false; try { return Api(w, "GET", "/active")["data"].Props.Any(); } catch { return false; } }
+        static J Api(J w, string method, string path, J body = null) { string t = Local.Send(method, w["port"].I, "/api/session" + path, "opencode:" + w["password"].S, body); return t == "" ? null : J.Parse(t); }
+        static string SessionFile(Root r) => r.P(@"state\sitzungen.json");
+        /// Die Sitzungen aller Projekte, neueste zuerst: id, title, dir, run. Läuft der Dienst nicht, gilt der letzte Stand.
+        public static List<J> Sessions(Root r) {
+            var w = Running(r); if (w == null) return J.Try(SessionFile(r))?["data"].List ?? new List<J>();
+            var active = Api(w, "GET", "/active")["data"]; var res = new List<J>();
+            foreach (var s in Api(w, "GET", "?parentID=null&archived=false&order=desc&limit=200")["data"].List) {
+                string id = s["id"].S, title = s["title"].S.Trim(); bool run = active.Has(id);
+                // Ein Titel vom Modell würde die Arbeit bremsen. Die erste Nachricht tut es auch.
+                if (title == "") {
+                    if (!run && s["tokens"]["output"].N == 0) continue; var first = Api(w, "GET", $"/{id}/message?limit=1&order=asc")["data"].List.FirstOrDefault(); title = System.Text.RegularExpressions.Regex.Replace(first?["text"].S ?? "", @"\s+", " ").Trim();
+                    if (title == "") title = "Neue Sitzung"; else { if (title.Length > 60) title = title.Substring(0, 57).TrimEnd() + " …"; Rename(r, id, title); }
+                }
+                res.Add(J.Obj("id", id, "title", title, "dir", s["location"]["directory"].S, "run", run));
+            }
+            string now = J.Obj("data", res.Select(x => J.Obj("id", x["id"].S, "title", x["title"].S, "dir", x["dir"].S).V).ToArray()).ToString(); if (now != Util.ReadTrim(SessionFile(r))) Util.Write(SessionFile(r), now); return res;
+        }
+        public static void Rename(Root r, string id, string title) { var w = Running(r); if (w != null) Api(w, "PATCH", "/" + id, J.Obj("title", title)); }
+        public static void Delete(Root r, string id) { var w = Running(r); if (w != null) Api(w, "DELETE", "/" + id); }
+        /// Die Sitzung, die sich für einen Ordner öffnet: die neueste, oder eine leere. Eine schon vorhandene leere wird wiederverwendet.
+        public static string Pick(Root r, string dir, bool fresh) {
+            var w = Running(r); var all = Api(w, "GET", "?parentID=null&archived=false&order=desc&limit=200")["data"].List.Where(s => string.Equals(s["location"]["directory"].S, dir, StringComparison.OrdinalIgnoreCase)).ToList(); var active = Api(w, "GET", "/active")["data"];
+            var hit = all.FirstOrDefault(s => !fresh || s["title"].S == "" && s["tokens"]["output"].N == 0 && !active.Has(s["id"].S)); return hit != null ? hit["id"].S : Api(w, "POST", "", J.Obj("location", J.Obj("directory", dir)))["data"]["id"].S;
+        }
         /// Die Oberfläche von OpenCode läuft nur auf 127.0.0.1 und ist mit einem zufälligen Passwort geschützt.
         public static J Serve(Root r, string folder) {
-            var s = Server.Ensure(r); var w = Running(r); if (w != null && w["llm"].I == s["port"].I && w["ctx"].I == s["ctx"].I && w["folder"].S == folder) return w; Stop(r);
+            var s = Server.Ensure(r); var w = Running(r); if (w != null && w["llm"].I == s["port"].I && w["ctx"].I == s["ctx"].I) return w; Stop(r);
             Work.Report("Oberfläche wird gestartet"); Configure(r, s, r.Install["profile"]); var b = new byte[24]; using (var g = RandomNumberGenerator.Create()) g.GetBytes(b); string pw = BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
             int port = Local.FreePort(18140, 18159); var env = Env(r); env["OPENCODE_SERVER_PASSWORD"] = pw; var p = Util.Start(Exe(r), new[] { "serve", "--hostname", "127.0.0.1", "--port", "" + port }, folder, true, env); var end = DateTime.UtcNow.AddSeconds(90);
             while (!Local.Ok(port, "/")) { if (Work.Cancel || p.HasExited || DateTime.UtcNow > end) { Local.Stop(p); if (Work.Cancel) throw new Canceled(); throw new Exception("Die Oberfläche des Coding-Agenten startet nicht. \"Kolk Code im Terminal\" im Startmenü geht trotzdem."); } Thread.Sleep(200); }

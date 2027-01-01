@@ -46,9 +46,9 @@ namespace Kolk {
                     var r = Setup.Install(root, Opt(args, "-Modell"), !Flag(args, "-Offline"), !Flag(args, "-OhneVerknuepfungen")); Work.Log($"Fertig: {r.Model}\r\n  Kontext {r.Ctx} Token, {r.Speed} Token/s, Laufzeit {r.Runtime}\r\n  Ordner: {root.Dir}"); return 0;
                 }
                 var mode = cmd == "aktualisieren" ? Mode.Update : installed ? Mode.Manage : Mode.Setup; if (root.Installed) Microsoft.Web.WebView2.Core.CoreWebView2Environment.SetLoaderDllFolderPath(root.App);
-                if (mode == Mode.Manage && cmd == "" && picture == "" && Win.Activate("Kolk")) return 0;
+                if (mode == Mode.Manage && cmd != "terminal" && picture == "" && Win.Activate(root, cmd)) return 0;
                 var app = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose }; app.DispatcherUnhandledException += (s, e) => { e.Handled = true; MessageBox.Show(e.Exception.Message, "Kolk", MessageBoxButton.OK, MessageBoxImage.Error); };
-                var w = new Hauptfenster(mode, root, cmd, Flag(args, "-Offline"), picture != ""); if (picture != "") { w.Picture(Path.GetFullPath(picture)); return 0; } app.Run(w.W); return 0;
+                var w = new Hauptfenster(mode, root, cmd, Flag(args, "-Offline"), picture != ""); if (picture != "") { w.Picture(Path.GetFullPath(picture), cmd == "einstellungen"); return 0; } app.Run(w.W); return 0;
             } catch (Exception e) {
                 if (still) File.AppendAllText(log, "Fehler: " + e.Message + "\r\n", Encoding.UTF8); else if (cmd != "serve" && cmd != "stop") MessageBox.Show(e.Message, "Kolk", MessageBoxButton.OK, MessageBoxImage.Error); return 1;
             }

@@ -48,7 +48,7 @@ namespace Kolk {
 
             Work.Phase = 3; Work.Report("Programmdateien werden eingerichtet"); string ver = Manifest["version"].S, cur = r.P(@"app\aktuell.txt"), prev = r.Version, app = r.P(@"app\" + ver), file = Path.Combine(app, "install.json"), backup = File.Exists(file) ? File.ReadAllText(file) : null, old = prev != "" && prev != ver && File.Exists(r.P($@"app\{prev}\Kolk.exe")) ? prev : null;
             Directory.CreateDirectory(app);
-            foreach (string n in Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(x => x != "Fenster.xaml" && x != "chat.js")) { string t = Path.Combine(app, n.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(t)); try { using (var i = Res(n)) using (var o = File.Create(t)) i.CopyTo(o); } catch (IOException) when (File.Exists(t)) { } }
+            foreach (string n in Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(x => x != "Fenster.xaml" && x != "chat.js" && x != "code.js")) { string t = Path.Combine(app, n.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(t)); try { using (var i = Res(n)) using (var o = File.Create(t)) i.CopyTo(o); } catch (IOException) when (File.Exists(t)) { } }
             byte[] before = File.Exists(r.Exe) ? File.ReadAllBytes(r.Exe) : null; string bare = Path.Combine(app, "Kolk.exe"); if (!Same(Attached.Exe, bare)) Attached.CopyBare(bare); Activate(r, bare);
             var info = J.Obj("version", ver, "installed", DateTime.Now.ToString("s"), "runtime", rt, "runtimeDir", rtDir, "agentDir", agentDir, "profile", prof, "hardware", hw.ToJson(), "notes", why.ToArray()); info.Save(file); Util.Write(cur, ver); Server.Forget(r); J s; double speed;
             try {
@@ -80,8 +80,9 @@ namespace Kolk {
         }
         static readonly string Desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Kolk");
         static void Shortcuts(Root r) {
-            Directory.CreateDirectory(Menu); dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); string shell32 = Util.System32("shell32.dll");
-            foreach (var i in new[] { new[] { "Kolk", "", r.Exe + ",0", "d" }, new[] { "Kolk Chat", "chat", shell32 + ",13", "d" }, new[] { "Kolk Code", "code", shell32 + ",2", "d" }, new[] { "Kolk Code im Terminal", "terminal", r.Exe + ",0", "" } })
+            Directory.CreateDirectory(Menu); dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); // Ältere Versionen hatten eigene Symbole für Chat und Code. Jetzt steckt alles in einem Fenster.
+            foreach (string n in new[] { "Kolk Chat", "Kolk Code" }) foreach (string d in new[] { Menu, Desk }) Util.Del(Path.Combine(d, n + ".lnk"));
+            foreach (var i in new[] { new[] { "Kolk", "", r.Exe + ",0", "d" }, new[] { "Kolk Code im Terminal", "terminal", r.Exe + ",0", "" } })
                 foreach (string d in i[3] == "d" ? new[] { Menu, Desk } : new[] { Menu }) { dynamic l = sh.CreateShortcut(Path.Combine(d, i[0] + ".lnk")); l.TargetPath = r.Exe; l.Arguments = i[1]; l.WorkingDirectory = r.Dir; l.IconLocation = i[2]; l.WindowStyle = 1; l.Save(); }
         }
         /// Eintrag unter Windows-Einstellungen > Apps, nur für diesen Benutzer.
