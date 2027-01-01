@@ -1,4 +1,4 @@
-﻿param([string]$Mode = 'install', [string]$Root, [string]$SourceDir, [switch]$Offline, [string]$Screenshot = '', [string]$Page = '', [string]$AutoTest = '', [string]$Klick = '', [int]$AbbruchNach = 0)
+﻿param([string]$Mode = 'install', [string]$Root, [string]$SourceDir, [switch]$Offline, [string]$Screenshot = '', [string]$Page = '', [string]$AutoTest = '', [string]$Klick = '', [string]$Start = '', [int]$AbbruchNach = 0)
 foreach ($f in 'lib', 'server', 'agent', 'install') { . (Join-Path $PSScriptRoot "$f.ps1") }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $xaml = @'
@@ -41,7 +41,7 @@ $xaml = @'
       <StackPanel Grid.Column="1" Margin="18,0"><TextBlock Style="{StaticResource L}" Text="Arbeitsspeicher"/><TextBlock x:Name="HwRam" Style="{StaticResource V}"/></StackPanel>
       <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource L}" Text="Prozessor"/><TextBlock x:Name="HwCpu" Style="{StaticResource V}"/></StackPanel></Grid>
      <ListBox x:Name="Model" Background="Transparent" BorderThickness="0" Padding="0" Margin="-1,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"/>
-     <TextBlock x:Name="ModelHint" Style="{StaticResource P}" Margin="0,10,0,0"/></StackPanel>
+     <DockPanel Margin="0,10,0,0"><Button x:Name="Pack" DockPanel.Dock="Right" Content="Für anderen PC speichern" VerticalAlignment="Top" Margin="24,0,0,0" Padding="16,8" FontSize="13"/><TextBlock x:Name="ModelHint" Style="{StaticResource P}" VerticalAlignment="Center"/></DockPanel></StackPanel>
     <StackPanel VerticalAlignment="Bottom"><TextBlock x:Name="Err1" Style="{StaticResource P}" Foreground="#FFB9A8" Margin="0,0,0,8"/>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="250"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel Margin="0,0,16,0"><TextBlock Style="{StaticResource L}" Text="Ordner"/><DockPanel Height="42"><Button x:Name="Browse" DockPanel.Dock="Right" Content="Ändern" Margin="8,0,0,0" Padding="16,0"/><TextBox x:Name="Path" Padding="10,0" VerticalContentAlignment="Center"/></DockPanel></StackPanel>
@@ -94,6 +94,12 @@ function Show-Setup {
     $g = @($hw.Gpus)[0]; $ui.HwGpu.Text = if ($g) { "$($g.Name) ($([math]::Round($g.VramMiB / 1024)) GB)" } else { 'keine erkannt' }
     $ui.HwRam.Text = "$([math]::Round($hw.RamGiB)) GB"; $ui.HwCpu.Text = $hw.Cpu
     $best = Select-Profile $man $hw; $ui.Model.Items.Clear()
+    # Liegt ein passendes Modell neben der Setup-Datei, ist es gemeint. Sonst die Empfehlung.
+    $dirs = @((Join-Path $SourceDir 'payload\models')); $take = $best
+    if ($best -and $Mode -eq 'install' -and -not (Test-ProfileReady $best $dirs $man)) {
+        $vram = [int]$(if ($x = Get-MainGpu $hw) { $x.VramMiB } else { 0 })
+        $near = @($man.profiles | Where-Object { $_.minVramMiB -le $vram -and $_.minRamGiB -le $hw.RamGiB -and (Test-ProfileReady $_ $dirs $man) })[0]; if ($near) { $take = $near }
+    }
     foreach ($p in $man.profiles) {
         if ($p.minRamGiB -gt $hw.RamGiB) { continue }
         $gb = [math]::Round((@($p.files) + @($p.draft) | Where-Object { $_ } | Measure-Object size -Sum).Sum / 1e9)
@@ -101,7 +107,7 @@ function Show-Setup {
         $x = Add-Text $row "$gb GB" '#F2F7FB' 14 'Right' '16,0,0,0'; $x.Width = 44; $x.TextAlignment = 'Right'
         $null = Add-Text $row $(if ($isBest) { 'Empfohlen für diesen PC' } else { $p.hint }) $(if ($isBest) { '#9AD3FA' } else { '#A9C4D8' }) 13 'Right' '16,0,0,0'
         $x = Add-Text $row $p.title '#F2F7FB' 15 'Left' '0'; $x.FontWeight = 'SemiBold'; $i.Content = $row; [Windows.Automation.AutomationProperties]::SetName($i, "$($p.title), $gb GB, $($p.hint)")
-        $null = $ui.Model.Items.Add($i); if ($best -and $p.id -eq $best.id) { $ui.Model.SelectedItem = $i }
+        $null = $ui.Model.Items.Add($i); if ($take -and $p.id -eq $take.id) { $ui.Model.SelectedItem = $i }
     }
     if (-not $best) { $ui.Go.IsEnabled = $false; $ui.Err1.Text = 'Dieser PC hat zu wenig Arbeitsspeicher. Nötig sind mindestens 8 GB RAM.' }
     Show-Page 1
@@ -157,7 +163,7 @@ function Show-Manage {
 }
 function Start-Install([string]$Src, [string]$Id, [string]$Title, [bool]$Managing) {
     $script:Root = $ui.Path.Text.Trim(); $script:mng = $Managing
-    Start-Job2 $Title 'Install-Kolk $R $Src $Id $Net $Links' @{ R = $script:Root; Src = $Src; Id = $Id; Net = -not $Offline; Links = -not $AutoTest } { param($r) $script:app = Join-Path $r.Root "app\$($r.Version)"; if ($script:mng) { Show-Manage } else { Show-Done $r $false } } 'Du kannst nebenbei weiterarbeiten. Ein abgebrochener Download geht später an derselben Stelle weiter.'
+    Start-Job2 $Title 'foreach ($f in "lib", "server", "agent", "install") { . (Join-Path $Src "scripts\$f.ps1") }; Install-Kolk $R $Src $Id $Net $Links' @{ R = $script:Root; Src = $Src; Id = $Id; Net = -not $Offline; Links = -not $AutoTest } { param($r) $script:app = Join-Path $r.Root "app\$($r.Version)"; if ($script:mng) { Show-Manage } else { Show-Done $r $false } } 'Du kannst nebenbei weiterarbeiten. Ein abgebrochener Download geht später an derselben Stelle weiter.'
 }
 $ui.Go.Add_Click({
         $t = $ui.Path.Text.Trim(); if (-not [IO.Path]::IsPathRooted($t)) { $ui.Err1.Text = 'Bitte einen vollständigen Ordnerpfad angeben.'; return }
@@ -169,11 +175,19 @@ $ui.Go.Add_Click({
         $ui.Err1.Text = ''; Start-Install $(if ($Mode -eq 'manage') { $script:app } else { $SourceDir }) $ui.Model.SelectedItem.Tag.id 'Installation läuft' ($Mode -eq 'manage')
     })
 $ui.Browse.Add_Click({ Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $ui.Path.Text = Join-Path $d.SelectedPath 'Kolk' } })
+$ui.Pack.Add_Click({
+        Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = 'USB-Stick oder Ordner für das Offline-Paket wählen'; if ($d.ShowDialog() -ne 'OK') { return }
+        $p = $ui.Model.SelectedItem.Tag; Start-Job2 'Offline-Paket wird erstellt' 'New-Package $Ziel @($P)' @{ Ziel = (Join-Path $d.SelectedPath 'Kolk Offline'); P = $p } { param($start)
+            $ui.WorkH.Text = 'Das Offline-Paket ist fertig'; $ui.Prog.Visibility = 'Collapsed'; $ui.Stop.Visibility = 'Collapsed'; $ui.Back.Visibility = 'Visible'
+            $ui.WorkP.Text = "Nimm den Ordner `"Kolk Offline`" mit zum anderen PC und starte dort $start. Internet und Admin-Rechte sind nicht nötig." } 'Das Paket enthält Kolk, alle Programme und das gewählte Modell.'
+    })
 $ui.Stop.Add_Click({ $global:KI.Cancel = $true; $ui.Stop.IsEnabled = $false })
 $ui.Back.Add_Click({ if ($Mode -eq 'manage') { Show-Manage } elseif ($script:app -and (Test-Path (Join-Path $script:app 'install.json'))) { Show-Home } else { Show-Page 1 } })
 $ui.Close.Add_Click({ $w.Close() })
 # Start direkt aus dem Fenster, ohne Konsole. Danach geht es zurück zur Startseite.
 function Show-Home {
+    # Direkt über "Kolk Chat" oder "Kolk Code" geöffnet: Das Fenster hat nur den Start angezeigt.
+    if ($Start) { $w.Close(); return }
     if ($Mode -eq 'manage') { Show-Manage } else { Show-Page 3; Show-Project }
     # Belegen andere Programme so viel Grafikspeicher, dass das Modell nicht mehr ganz auf die Karte passt, wird es langsam. Das soll man sehen.
     $st = Get-State $script:Root
@@ -188,7 +202,7 @@ $ui.Chat.Add_Click({ Start-Job2 'Kolk Chat wird gestartet' '(Confirm-Server $R $
 $ui.Code.Add_Click({ Open-Code (Get-LastFolder $script:Root) }); $ui.Folder.Add_Click({ Open-Code '' }); $ui.Min.Add_Click({ $w.WindowState = 'Minimized' })
 $ui.Free.Add_Click({ Start-Job2 'Speicher wird freigegeben' 'Stop-AgentWindow $R; Stop-Server $R' @{ R = $script:Root } { Show-Manage } })
 $ui.Tune.Add_Click({ Start-Job2 'Neue Anpassung' 'Stop-AgentWindow $R; Stop-Server $R; $t = Join-Path $R "state\tuning.json"; if (Test-Path $t) { Remove-Item $t }; $s = Confirm-Server $R $A; $i = Get-Install $A; $i | Add-Member speed (Measure-Speed $s.port) -Force; $i | Add-Member ctx $s.ctx -Force; Write-Json "$A\install.json" $i' @{ R = $script:Root; A = $script:app } { Show-Manage } })
-$ui.Chg.Add_Click({ $ui.Path.IsEnabled = $false; $ui.Browse.IsEnabled = $false; $ui.Go.Content = 'Wechseln'; $ui.SetH.Text = 'Modell wechseln'; Show-Setup })
+$ui.Chg.Add_Click({ $ui.Path.IsEnabled = $false; $ui.Browse.IsEnabled = $false; $ui.Go.Content = 'Wechseln'; $ui.Pack.Visibility = 'Collapsed'; $ui.SetH.Text = 'Modell wechseln'; Show-Setup })
 $ui.Upd.Add_Click({ Start-Job2 'Updates' '$u = Get-Update $R $A; if ($u) { $u } else { [pscustomobject]@{ Version = "" } }' @{ R = $script:Root; A = $script:app } { param($u)
             if (-not $u.Version) { Show-Manage; $ui.DoneP.Text = 'Alles ist aktuell.'; return }
             Start-Install $u.Dir (Get-Install $script:app).profile.id "Update auf $($u.Version)" $true } })
@@ -196,6 +210,7 @@ $ui.Old.Add_Click({ $f = Join-Path $script:Root 'app\vorher.txt'; if (-not (Test
         Start-Job2 'Vorherige Version' 'Stop-AgentWindow $R; Stop-Server $R; $f = "$R\app\vorher.txt"; $c = "$R\app\aktuell.txt"; $a = [IO.File]::ReadAllText($f).Trim(); $b = [IO.File]::ReadAllText($c).Trim(); Write-Text $c $a; Write-Text $f $b' @{ R = $script:Root } { Show-Manage } })
 $w.Add_Closing({ if ($script:job) { $global:KI.Cancel = $true; $_.Cancel = $true; $ui.Stop.IsEnabled = $false; $ui.WorkP.Text = 'Wird abgebrochen. Danach kannst du das Fenster schließen.' } })
 if ($Mode -eq 'manage') { Show-Manage } else { Show-Setup }
+if ($Start -in 'chat', 'code') { $w.Add_ContentRendered({ $ui[$Start].RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }) }
 # Nur für Tests: Seite als Bild speichern.
 function Save-Picture([string]$File) {
     $w.UpdateLayout(); $w.Dispatcher.Invoke([action] { }, 'ApplicationIdle')

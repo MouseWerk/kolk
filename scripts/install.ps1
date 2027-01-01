@@ -28,15 +28,38 @@ function New-Shortcuts([string]$Root) {
     $sh = New-Object -ComObject WScript.Shell
     $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kolk'; $null = New-Item -ItemType Directory -Force $menu
     $desk = [Environment]::GetFolderPath('Desktop')
-    $items = @(@('Kolk Chat', 'Kolk Chat.cmd', 'shell32.dll,13'), @('Kolk Code', 'Kolk Code.cmd', 'shell32.dll,2'), @('Kolk', 'Kolk.cmd', ''))
+    $items = @(@('Kolk Chat', 'chat', 'shell32.dll,13'), @('Kolk Code', 'code', 'shell32.dll,2'), @('Kolk', '', ''))
     foreach ($i in $items) { foreach ($d in $menu, $desk) {
-            $l = $sh.CreateShortcut((Join-Path $d "$($i[0]).lnk")); $l.TargetPath = Join-Path $Root $i[1]; $l.WorkingDirectory = $Root; $l.IconLocation = if ($i[2]) { "$env:SystemRoot\System32\$($i[2])" } else { Join-Path $Root 'kolk.ico' }; $l.WindowStyle = 7
-            if ($i[0] -eq 'Kolk Code') { $l.WindowStyle = 1 }
-            $l.Save() } }
+            $l = $sh.CreateShortcut((Join-Path $d "$($i[0]).lnk")); $l.TargetPath = Join-Path $Root 'Kolk.exe'; $l.Arguments = $i[1]; $l.WorkingDirectory = $Root; $l.WindowStyle = 1
+            $l.IconLocation = if ($i[2]) { "$env:SystemRoot\System32\$($i[2])" } else { Join-Path $Root 'kolk.ico' }; $l.Save() } }
 }
-function Write-Launchers([string]$Root) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'kolk.ico') -Destination $Root -Force
-    foreach ($x in @(@('Kolk Chat', 'chat'), @('Kolk Code', 'code'), @('Kolk Code im Terminal', 'terminal'), @('Kolk', 'verwaltung'), @('Kolk stoppen', 'stop'), @('Kolk aktualisieren', 'update'), @('Kolk deinstallieren', 'deinstallieren'))) {
+# Eintrag unter Windows-Einstellungen > Apps, nur für diesen Benutzer.
+$script:AppKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kolk'
+function Register-App([string]$Root, [string]$Version) {
+    $kb = [int]((Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1KB); $exe = Join-Path $Root 'Kolk.exe'
+    $null = New-Item $AppKey -Force
+    $v = @{ DisplayName = 'Kolk'; DisplayVersion = $Version; Publisher = 'MouseWerk'; DisplayIcon = (Join-Path $Root 'kolk.ico'); InstallLocation = $Root; URLInfoAbout = 'https://github.com/MouseWerk/kolk'
+        UninstallString = "`"$exe`" deinstallieren"; QuietUninstallString = "`"$exe`" deinstallieren -Ja" }
+    foreach ($k in $v.Keys) { Set-ItemProperty $AppKey $k $v[$k] }
+    foreach ($k in 'NoModify', 'NoRepair') { Set-ItemProperty $AppKey $k 1 -Type DWord }; Set-ItemProperty $AppKey 'EstimatedSize' $kb -Type DWord
+}
+function Uninstall-Kolk([string]$Root, [bool]$Shortcuts) {
+    Stop-AgentWindow $Root; Stop-Server $Root; Set-Location $env:TEMP
+    if ($Shortcuts) {
+        $m = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kolk'; if (Test-Path $m) { Remove-Item -LiteralPath $m -Recurse }
+        foreach ($n in 'Kolk', 'Kolk Chat', 'Kolk Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
+        if ((Get-ItemProperty $AppKey -ErrorAction SilentlyContinue).InstallLocation -eq $Root) { Remove-Item $AppKey -Recurse }
+    }
+    # Kolk.exe und der Server geben ihre Dateien erst einen Moment nach dem Ende frei.
+    foreach ($i in 1..10) { try { Remove-Item -LiteralPath $Root -Recurse -Force; return } catch { if ($i -eq 10) { throw }; Start-Sleep -Seconds 1 } }
+}
+function Write-Launchers([string]$Root, [string]$SourceScripts) {
+    Copy-Item -LiteralPath (Join-Path $SourceScripts 'kolk.ico') -Destination $Root -Force
+    # Kolk.exe kann gerade laufen. Überschreiben geht dann nicht, umbenennen schon.
+    $exe = Join-Path $Root 'Kolk.exe'; $new = Join-Path $SourceScripts 'Kolk.exe'; Get-ChildItem -LiteralPath $Root -Filter 'Kolk.exe.alt*' | Remove-Item -ErrorAction SilentlyContinue
+    if (-not (Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $new).Hash) { if (Test-Path $exe) { Move-Item $exe "$exe.alt$PID" -Force }; Copy-Item -LiteralPath $new $exe; Unblock-File $exe }
+    foreach ($n in 'Kolk', 'Kolk Chat', 'Kolk Code') { $f = Join-Path $Root "$n.cmd"; if (Test-Path $f) { Remove-Item -LiteralPath $f } }
+    foreach ($x in @(@('Kolk Code im Terminal', 'terminal'), @('Kolk stoppen', 'stop'), @('Kolk aktualisieren', 'update'), @('Kolk deinstallieren', 'deinstallieren'))) {
         $c = "@echo off`r`nsetlocal`r`nset /p V=<`"%~dp0app\aktuell.txt`"`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\%V%\scripts\ki.ps1`" $($x[1]) %*`r`n"
         [IO.File]::WriteAllText((Join-Path $Root "$($x[0]).cmd"), $c, [Text.Encoding]::ASCII)
     }
@@ -114,10 +137,11 @@ function Install-Kolk([string]$Root, [string]$SourceDir, [string]$ProfileId = ''
     $info.speed = $tps; $info.ctx = $s.ctx; Write-Json "$app\install.json" $info
 
     if ($prev -and $prev -ne $ver) { Write-Text (Join-Path $Root 'app\vorher.txt') $prev }
-    Write-Text $cur $ver; Write-Launchers $Root
+    Write-Text $cur $ver; Write-Launchers $Root (Join-Path $app 'scripts')
     if ($Shortcuts) { New-Shortcuts $Root }
     $before = Join-Path $Root 'app\vorher.txt'; $keep = @($ver); if (Test-Path $before) { $keep += [IO.File]::ReadAllText($before).Trim() }
     Remove-Unused $Root $keep
+    if ($Shortcuts) { Register-App $Root $ver }
     Report 'Fertig' 100
     return [pscustomobject]@{ Version = $ver; Model = $prof.title; Runtime = $rt.name; Ctx = $s.ctx; Speed = $tps; Port = $s.port; Root = $Root; Draft = $s.draft }
 }
@@ -133,4 +157,22 @@ function Get-Update([string]$Root, [string]$AppDir) {
     $dir = @(Get-ChildItem "$tmp\neu" -Directory)[0].FullName
     if ((Read-Json "$dir\manifest.json").version -ne $new.version) { throw 'Das Update-Paket passt nicht zur angekündigten Version.' }
     return [pscustomobject]@{ Version = $new.version; Dir = $dir }
+}
+
+# Offline-Paket für einen anderen PC: Setup-Datei oder Skripte, dazu alle Programme und die gewählten Modelle.
+function New-Package([string]$Ziel, $Profiles) {
+    $m = Get-Manifest; $rtDir = Join-Path $Ziel 'payload\runtime'; $mDir = Join-Path $Ziel 'payload\models'; $null = New-Item -ItemType Directory -Force $rtDir, $mDir
+    $setup = $env:KOLK_SETUP; $global:KI.Phase = 1
+    if ($setup -and (Test-Path -LiteralPath $setup)) { if ((Split-Path $setup) -ne $Ziel.TrimEnd('\')) { Report 'Setup-Datei wird kopiert'; Copy-Item -LiteralPath $setup $Ziel -Force }; $start = Split-Path -Leaf $setup }
+    else { $start = 'Installieren.cmd'; if ($Ziel.TrimEnd('\') -ne $AppDir) { foreach ($f in 'scripts', 'opencode', 'manifest.json', 'Installieren.cmd', 'README.md', 'LICENSE', 'LIZENZEN.md') { Copy-Item (Join-Path $AppDir $f) $Ziel -Recurse -Force } } }
+    foreach ($f in @($m.runtimes.PSObject.Properties | ForEach-Object { $_.Value.files }) + @($m.msvc, $m.agent.standard, $m.agent.baseline)) { $null = Get-Asset $f $rtDir (Join-Path $AppDir 'payload\runtime') $m }
+    $root = [IO.Path]::GetPathRoot($Ziel); $fat = $root -notlike '\\*' -and (New-Object IO.DriveInfo $root).DriveFormat -eq 'FAT32'; $seen = @{}; $global:KI.Phase = 2
+    foreach ($p in $Profiles) { $p = Resolve-Profile $p @($mDir, (Join-Path $AppDir 'payload\models')) $m $true; foreach ($f in @($p.files) + @($p.draft)) {
+            if (-not $f -or $seen[$f.name]) { continue }; $seen[$f.name] = 1
+            if ($fat -and $f.size -ge 4GB) {
+                # FAT32 kann keine Dateien ab 4 GB: erst lokal laden, dann in Teilen ablegen.
+                $src = Get-Asset $f (Join-Path $AppDir 'payload\models') '' $m; Split-Asset $src $f $mDir $m.partSize
+            } else { $null = Get-Asset $f $mDir (Join-Path $AppDir 'payload\models') $m }
+        } }
+    return $start
 }

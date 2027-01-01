@@ -1,4 +1,4 @@
-﻿param([Parameter(Position = 0)][string]$Cmd = 'hilfe', [string]$Root = '', [string]$Ordner = '', [string]$Modell = '', [switch]$Offline, [switch]$Konsole, [switch]$OhneVerknuepfungen, [int]$Fenster, [int]$Dienst, [string]$Proxy = '',
+﻿param([Parameter(Position = 0)][string]$Cmd = 'hilfe', [string]$Root = '', [string]$Ordner = '', [string]$Modell = '', [switch]$Offline, [switch]$Konsole, [switch]$OhneVerknuepfungen, [int]$Fenster, [int]$Dienst, [string]$Proxy = '', [string]$Start = '', [switch]$Ja,
     [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
 foreach ($f in 'lib', 'server', 'agent', 'install') { . (Join-Path $PSScriptRoot "$f.ps1") }
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
@@ -15,11 +15,11 @@ try {
         'installieren' {
             if (-not $Konsole) {
                 try { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode install -Root $Root -SourceDir $AppDir -Offline:$Offline; return }
-                catch { Write-Host "Das Fenster lässt sich hier nicht öffnen, weiter im Textmodus. ($($_.Exception.Message))" -ForegroundColor Yellow }
+                catch { if ($env:KOLK_GUI) { throw }; Write-Host "Das Fenster lässt sich hier nicht öffnen, weiter im Textmodus. ($($_.Exception.Message))" -ForegroundColor Yellow }
             }
             Show-Result (Install-Kolk $Root $AppDir $Modell (-not $Offline) (-not $OhneVerknuepfungen))
         }
-        'verwaltung' { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode manage -Root $Root -SourceDir $AppDir }
+        'verwaltung' { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode manage -Root $Root -SourceDir $AppDir -Start $Start }
         'chat' { $s = Confirm-Server $Root $AppDir; Start-Process "http://127.0.0.1:$($s.port)/" }
         'code' {
             # Beim ersten Mal nach dem Ordner fragen, danach den letzten nehmen. Wechseln geht im Fenster über "Projekt wählen".
@@ -50,19 +50,22 @@ try {
         }
         'deinstallieren' {
             if (-not (Test-Path (Join-Path $Root 'app\aktuell.txt'))) { throw "Keine Installation in $Root." }
-            Write-Host "Gelöscht wird der ganze Ordner $Root samt Modellen und Chatverläufen des Coding-Agenten. Deine Projektordner bleiben."
-            if ((Read-Host 'Zum Löschen LOESCHEN eingeben') -ne 'LOESCHEN') { return }
-            Stop-AgentWindow $Root; Stop-Server $Root; Set-Location $env:TEMP
-            if (-not $OhneVerknuepfungen) {
-                $m = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kolk'; if (Test-Path $m) { Remove-Item -LiteralPath $m -Recurse }
-                foreach ($n in 'Kolk', 'Kolk Chat', 'Kolk Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
+            $frage = "Gelöscht wird der ganze Ordner $Root samt Modellen und Chatverläufen des Coding-Agenten. Deine Projektordner bleiben."
+            if ($env:KOLK_GUI) {
+                Add-Type -AssemblyName System.Windows.Forms
+                if (-not $Ja -and [Windows.Forms.MessageBox]::Show("$frage`n`nKolk wirklich entfernen?", 'Kolk entfernen', 'YesNo', 'Warning', 'Button2') -ne 'Yes') { return }
+                try { Uninstall-Kolk $Root (-not $OhneVerknuepfungen) } catch { if ($Ja) { throw }; $null = [Windows.Forms.MessageBox]::Show("Nicht alles ließ sich entfernen. $($_.Exception.Message)", 'Kolk entfernen', 'OK', 'Error'); return }
+                if (-not $Ja) { $null = [Windows.Forms.MessageBox]::Show('Kolk ist entfernt.', 'Kolk', 'OK', 'Information') }
+                return
             }
-            Remove-Item -LiteralPath $Root -Recurse -Force; Write-Host 'Entfernt.'
+            Write-Host $frage
+            if (-not $Ja -and (Read-Host 'Zum Löschen LOESCHEN eingeben') -ne 'LOESCHEN') { return }
+            Uninstall-Kolk $Root (-not $OhneVerknuepfungen); Write-Host 'Entfernt.'
         }
         default { 'Befehle: chat, code [-Ordner Pfad], terminal [-Ordner Pfad], stop, status, hardware, anpassen, update, zurueck, verwaltung, deinstallieren' }
     }
 } catch {
     Write-Host ''; Write-Host "Fehler: $($_.Exception.Message)" -ForegroundColor Red
-    if ($Cmd -in 'chat', 'code', 'terminal', 'update' -and [Environment]::UserInteractive -and -not $Rest -and -not [Console]::IsInputRedirected) { $null = Read-Host 'Enter zum Schließen' }
+    if (-not $env:KOLK_GUI -and $Cmd -in 'chat', 'code', 'terminal', 'update' -and [Environment]::UserInteractive -and -not $Rest -and -not [Console]::IsInputRedirected) { $null = Read-Host 'Enter zum Schließen' }
     exit 1
 }

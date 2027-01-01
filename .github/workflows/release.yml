@@ -1,0 +1,25 @@
+name: Setup bauen
+on:
+  push: { tags: ['v*'] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup-bauen.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup-bauen.ps1 -Offline
+      # Echte Installation mit dem kleinsten Modell, danach Start und Deinstallation.
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\setup.ps1 -Setup fertig\Kolk-Setup-Offline.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: setup, path: fertig/*.exe, compression-level: 0, retention-days: 3 }
+      - if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd fertig && sha256sum *.exe > Pruefsummen.txt
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "Kolk ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" *.exe Pruefsummen.txt -R "$GITHUB_REPOSITORY" --clobber

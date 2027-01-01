@@ -19,9 +19,10 @@
 
 ## Installieren
 
-1. [Neueste Version herunterladen](https://github.com/MouseWerk/kolk/releases/latest) (**Source code (zip)**) und entpacken.
-2. `Installieren.cmd` doppelklicken.
-3. Vorgeschlagenes Modell bestätigen und warten. Je nach Modell werden 5 bis 37 GB geladen.
+1. **[Kolk-Setup.exe herunterladen](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup.exe)** und doppelklicken.
+2. Vorgeschlagenes Modell bestätigen und warten. Je nach Modell werden 5 bis 37 GB geladen.
+
+Beim ersten Start kann Windows „Der Computer wurde durch Windows geschützt“ melden, weil die Datei nicht digital signiert ist. Dann auf **Weitere Informationen** und **Trotzdem ausführen** klicken. Ob die Datei echt ist, zeigt der Vergleich mit `Pruefsummen.txt` beim Release.
 
 Danach liegen **Kolk**, **Kolk Chat** und **Kolk Code** auf dem Desktop. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
 
@@ -31,9 +32,21 @@ Die Modelle kommen von Hugging Face. Ist das gesperrt, nimmt der Installer von s
 
 ### Ohne Internet
 
-1. An einem PC mit Internet entpacken und `Offline-Paket bauen.cmd` starten.
-2. Als Ziel einen USB-Stick oder eine externe Platte wählen. Kennst du den Ziel-PC nicht, nimm die Modelle 2, 4 und 6 (zusammen rund 57 GB).
-3. Am Ziel-PC in diesem Ordner `Installieren.cmd` starten.
+Lege diese Dateien zusammen in einen Ordner oder auf einen USB-Stick und starte am Ziel-PC `Kolk-Setup-Offline.exe`:
+
+1. [Kolk-Setup-Offline.exe](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup-Offline.exe) (1 GB, alle Programme sind drin)
+2. alle Teile **eines** Modells aus den [Modelldateien](https://github.com/MouseWerk/kolk/releases/tag/modelle):
+
+| Ziel-PC | Dateien | Größe |
+|---|---|---|
+| Grafikkarte ab 14 GB | `Kolk-Modell-Glimmer-1-von-7` bis `7-von-7` und `Kolk-Modell-Glimmer-Turbo-1-von-1` | 15 GB |
+| ab 32 GB RAM | `Kolk-Modell-Qwen4-A-1-von-9` bis `9-von-9` und `Kolk-Modell-Qwen4-B-1-von-12` bis `12-von-12` | 37 GB |
+| ab 16 GB RAM | `Kolk-Modell-MiniCPM-1-von-5` bis `5-von-5` | 9 GB |
+| ab 8 GB RAM | `Kolk-Modell-Bolt-1-von-3` bis `3-von-3` | 5 GB |
+
+Die Teile musst du nicht zusammenfügen, das Setup findet und prüft sie selbst.
+
+Einfacher geht es mit einem zweiten PC, der Internet hat: dort `Kolk-Setup.exe` starten, Modell wählen und auf **Für anderen PC speichern** klicken.
 
 ## Welches Modell für welchen PC
 
@@ -85,7 +98,7 @@ Fenster und Terminal nutzen dieselben Einstellungen. Sie gelten nur für Kolk, e
 
 ## Updates
 
-**Kolk > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: neues Offline-Paket bauen und `Installieren.cmd` erneut starten.
+**Kolk > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: die neue `Kolk-Setup-Offline.exe` starten. Das Modell bleibt erhalten und muss nicht noch einmal mit.
 
 Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und OpenCode und nach neuen Modellen. Sie legt einen Branch und ein Issue an. Freigegeben wird von Hand: testen, mergen, Tag `v<Version>` setzen.
 
@@ -110,13 +123,17 @@ Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auc
 
 ## Befehle und Deinstallation
 
-Im Ordner `%LOCALAPPDATA%\Kolk` liegen `Kolk stoppen.cmd`, `Kolk aktualisieren.cmd` und `Kolk deinstallieren.cmd`. Protokolle stehen in `logs`.
+Entfernen kannst du Kolk wie jedes Programm unter **Windows-Einstellungen > Apps**.
+
+Im Ordner `%LOCALAPPDATA%\Kolk` liegen außerdem `Kolk stoppen.cmd`, `Kolk aktualisieren.cmd` und `Kolk Code im Terminal.cmd`. Protokolle stehen in `logs`.
+
+Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, auf Wunsch mit `-Modell bolt` und `-Root "D:\Kolk"`. Das Protokoll liegt in `%TEMP%\Kolk-Setup.log`.
 
 ## Mitarbeiten
 
-Sperrt die Firma Hugging Face und Ollama, kann das Repo die Modelle selbst bereitstellen. `tools\modelle-spiegeln.ps1 -Modell glimmer` lädt sie in Teilen als GitHub-Release hoch. Der Installer nutzt diesen Spiegel von selbst, wenn beide Quellen nicht erreichbar sind.
+`tools\setup-bauen.ps1` baut die Setup-Datei, mit `-Offline` die große. Der nötige Compiler gehört zu Windows. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
 
-Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen und beide Modellquellen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien, `tests\proxy.py` Downloads über echte Testproxys.
+Tests: `tests\auswahl.ps1` prüft die Modellwahl für elf PC-Typen und beide Modellquellen, `tests\teile.ps1` das Zusammensetzen und Prüfen der Dateien, `tests\proxy.py` Downloads über echte Testproxys, `tests\setup.ps1` eine echte Installation samt Deinstallation.
 
 Fehler gefunden? [Issue öffnen](https://github.com/MouseWerk/kolk/issues), am besten mit Grafikkarte, RAM und dem Inhalt von `logs\server.log`.
 

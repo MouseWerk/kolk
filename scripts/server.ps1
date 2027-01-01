@@ -34,7 +34,7 @@ function Get-FreePort([int]$From = 18080, [int]$To = 18099) {
     throw "Kein freier Port zwischen $From und $To."
 }
 function Get-Install([string]$AppDir) {
-    $f = Join-Path $AppDir 'install.json'; if (-not (Test-Path $f)) { throw 'Noch nicht installiert. Bitte zuerst "Installieren.cmd" starten.' }
+    $f = Join-Path $AppDir 'install.json'; if (-not (Test-Path $f)) { throw 'Noch nicht installiert. Bitte zuerst das Setup starten.' }
     Read-Json $f
 }
 function Start-Llama([string]$Root, $Install, $Plan, [int]$Port, [int]$RamGiB, [string]$LogName, [int]$Reserve = 700) {

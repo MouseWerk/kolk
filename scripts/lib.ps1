@@ -69,7 +69,7 @@ function Select-Profile($Manifest, $Hw) {
 }
 # ---------------------------------------------------------------- Modellquelle
 function Test-InDir($File, [string[]]$Dirs, [long]$PartSize) {
-    foreach ($d in $Dirs) {
+    foreach ($d in @($Dirs) + @(Get-PackageDirs '')) {
         if (-not $d) { continue }
         if (Test-Path -LiteralPath (Join-Path $d $File.name)) { return $true }
         if (@(Get-PartNames $File $PartSize | Where-Object { -not (Test-Path -LiteralPath (Join-Path $d $_)) }).Count -eq 0) { return $true }
@@ -251,7 +251,13 @@ function Copy-Verified([string[]]$Sources, [string]$Dest, [long]$Size, [string]$
 function Get-Rest([long]$Size, [long]$Done, [long]$Max = [long]::MaxValue) { [math]::Min($Max, [math]::Max(0L, $Size - $Done)) }
 function Get-PartNames($File, [long]$PartSize) {
     $n = [int][math]::Ceiling($File.size / $PartSize)
-    1..$n | ForEach-Object { '{0}.{1:000}' -f $File.sha256.Substring(0, 16), $_ }
+    if ($File.paket) { 1..$n | ForEach-Object { '{0}-{1}-von-{2}.kolk' -f $File.paket, $_, $n } }
+    else { 1..$n | ForEach-Object { '{0}.{1:000}' -f $File.sha256.Substring(0, 16), $_ } }
+}
+# Wo Dateien schon liegen können: im Offline-Paket und neben der Setup-Datei.
+function Get-PackageDirs([string]$Dir) {
+    if ($Dir) { $Dir }
+    if ($env:KOLK_PAKET) { $env:KOLK_PAKET; Join-Path $env:KOLK_PAKET 'payload\models'; Join-Path $env:KOLK_PAKET 'payload\runtime' }
 }
 function Split-Asset([string]$Source, $File, [string]$DestDir, [long]$PartSize) {
     $null = New-Item -ItemType Directory -Force $DestDir; $buf = New-Object byte[] 8MB; $in = [IO.File]::OpenRead($Source); $done = 0L
@@ -276,9 +282,10 @@ function Get-Asset($File, [string]$DestDir, [string]$PackageDir, $Manifest, [boo
         if ((Get-Item -LiteralPath $dest).Length -eq $File.size -and (Copy-Verified @($dest) '' $File.size $File.sha256 $label)) { Write-Text $ok $File.sha256; return $dest }
         Remove-Item -LiteralPath $dest -Force
     }
-    if ($PackageDir -and (Test-Path -LiteralPath $PackageDir)) {
-        $whole = Join-Path $PackageDir $File.name
-        $parts = @(Get-PartNames $File $Manifest.partSize | ForEach-Object { Join-Path $PackageDir $_ })
+    foreach ($pd in @(Get-PackageDirs $PackageDir)) {
+        if (-not (Test-Path -LiteralPath $pd)) { continue }
+        $whole = Join-Path $pd $File.name
+        $parts = @(Get-PartNames $File $Manifest.partSize | ForEach-Object { Join-Path $pd $_ })
         $src = if (Test-Path -LiteralPath $whole) { @($whole) } elseif (@($parts | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0) { $parts } else { $null }
         if ($src) {
             $linked = $false
