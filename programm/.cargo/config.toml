@@ -1,0 +1,3 @@
+# Die C-Laufzeit steckt in der EXE, damit Kolk auf einem frischen Windows ohne Zusatzpakete startet.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

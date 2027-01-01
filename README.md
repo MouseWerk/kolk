@@ -19,7 +19,7 @@
 
 ![Der Agent schlägt eine Änderung vor und wartet auf dein Ja](docs/ki-code.png)
 
-Kolk ist ein normales Windows-Programm in einer einzigen Datei. Es braucht keine PowerShell-Skripte.
+Kolk ist ein normales Windows-Programm in einer einzigen Datei, geschrieben in Rust. Das Fenster nutzt WebView2, das bei Windows 11 dabei ist. Fehlt es, öffnet sich dieselbe Oberfläche im Browser.
 
 ## Word, Excel, PowerPoint und PDF
 
@@ -38,11 +38,11 @@ Grenzen: PDF nur lesen, eingescannte Seiten ohne Text gar nicht. Die alten Forma
 ## Installieren
 
 1. **[Kolk-Setup.exe herunterladen](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup.exe)** und doppelklicken.
-2. Vorgeschlagenes Modell bestätigen und warten. Je nach Modell werden 5 bis 37 GB geladen.
+2. Auf **Jetzt installieren** klicken und warten. Kolk hat das passende Modell schon ausgewählt, je nach PC werden 5 bis 37 GB geladen. Modell, Ordner und Proxy kannst du vorher ändern.
 
 Beim ersten Start kann Windows „Der Computer wurde durch Windows geschützt“ melden, weil die Datei nicht digital signiert ist. Dann auf **Weitere Informationen** und **Trotzdem ausführen** klicken. Ob die Datei echt ist, zeigt der Vergleich mit `Pruefsummen.txt` beim Release.
 
-Danach liegt **Kolk** auf dem Desktop. Chat, Code, Projekte und Einstellungen stecken in einem Fenster. Die Seitenleiste zeigt deine Chats und die Code-Sitzungen je Projekt, mit Strg+B klappst du sie ein. Kolk Code startet ohne Rückfrage im letzten Projekt, beim ersten Mal in `Dokumente\Kolk`. Einen anderen Ordner öffnest du mit dem **+** neben **Code** oder ziehst ihn auf die Seite **Projekte**. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
+Danach liegt **Kolk** auf dem Desktop. Chat, Code, Projekte und Einstellungen stecken in einem Fenster. Oben links wechselst du zwischen **Chat** und **Code**. Darunter stehen deine Chats nach Datum und deine Aufgaben nach Projekt, mit Suche. Kolk Code startet ohne Rückfrage im letzten Projekt, beim ersten Mal in `Dokumente\Kolk`. Einen anderen Ordner wählst du unter dem Eingabefeld oder ziehst ihn ins Fenster. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
 
 Du brauchst Windows 10 (ab 1803) oder 11 auf einem x64-PC mit mindestens 8 GB RAM. ARM-Laptops gehen noch nicht.
 
@@ -64,7 +64,7 @@ Lege diese Dateien zusammen in einen Ordner oder auf einen USB-Stick und starte 
 
 Die Teile musst du nicht zusammenfügen, das Setup findet und prüft sie selbst.
 
-Einfacher geht es mit einem zweiten PC, der Internet hat: dort `Kolk-Setup.exe` starten, Modell wählen und auf **Für anderen PC speichern** klicken.
+Einfacher geht es mit einem zweiten PC, der Internet hat: dort `Kolk-Setup.exe` starten, **Modell, Ordner oder Proxy anpassen** öffnen und auf **Offline-Paket** klicken.
 
 ## Welches Modell für welchen PC
 
@@ -118,7 +118,7 @@ Fenster und Terminal nutzen dieselben Einstellungen. Sie gelten nur für Kolk, e
 
 ## Updates
 
-**Kolk > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: die neue `Kolk-Setup-Offline.exe` starten. Das Modell bleibt erhalten und muss nicht noch einmal mit.
+**Einstellungen > Nach Updates suchen** holt neue Versionen aus diesem Repo. Erst wenn die neue Version auf deinem PC gestartet ist, wird umgeschaltet. **Vorherige Version** bringt dich zurück. Ohne Internet: die neue `Kolk-Setup-Offline.exe` starten. Das Modell bleibt erhalten und muss nicht noch einmal mit.
 
 Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und OpenCode und nach neuen Modellen. Sie legt einen Branch und ein Issue an. Freigegeben wird von Hand: testen, mergen, Tag `v<Version>` setzen.
 
@@ -136,7 +136,7 @@ Keine Admin-Rechte zu brauchen heißt nicht, dass alles erlaubt ist. Manche Firm
 
 Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auch bei automatischer Konfiguration (PAC), und meldet sich mit deinem Windows-Konto an.
 
-- **Eigener Proxy:** im Assistenten unten eintragen, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
+- **Eigener Proxy:** beim Installieren unter **Modell, Ordner oder Proxy anpassen** eintragen, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
 - **Mit Name und Passwort:** `http://name:passwort@proxy.firma.de:8080`. Gespeichert wird nur die Adresse, nie das Passwort. Sonderzeichen im Passwort musst du als `%40` und so weiter schreiben.
 - **Geprüftes HTTPS:** Firmen-Zertifikate kommen aus dem Windows-Speicher.
 - Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC und brauchen keinen Proxy.
@@ -151,9 +151,9 @@ Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, a
 
 ## Mitarbeiten
 
-Kolk ist in C# geschrieben, der Code liegt in `programm`. `python tools/bauen.py` baut die Setup-Datei, mit `--offline` auch die große. Du brauchst dafür Python und die kostenlosen Visual Studio Build Tools. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
+Kolk ist in Rust geschrieben, der Code liegt in `programm`, die Oberfläche in `programm/ui/kolk.html`. `python tools/bauen.py` baut die Setup-Datei, mit `--offline` auch die große. Du brauchst dafür Python, [Rust](https://rustup.rs) und die kostenlosen Visual Studio Build Tools. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
 
-Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation.
+Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation. `tests/installer.mjs` und `tests/fenster.mjs` klicken sich durch das echte Fenster.
 
 Die Skripte in `scripts` bringen nur noch Installationen bis 2027.1.4 auf den neuen Stand.
 

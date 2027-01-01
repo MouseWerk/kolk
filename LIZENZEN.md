@@ -7,7 +7,7 @@ Der Code in diesem Repo steht unter der [MIT-Lizenz](LICENSE). Programme und Mod
 | llama.cpp 1.3.0 | MIT | https://github.com/ggml-org/llama.cpp |
 | NVIDIA-CUDA-Laufzeit (liegt dem llama.cpp-Release bei) | NVIDIA CUDA EULA | https://docs.nvidia.com/cuda/eula/ |
 | Microsoft Visual C++ Laufzeit | Microsoft-Lizenz für weitergebbare Dateien | https://pypi.org/project/msvc-runtime/ |
-| Microsoft WebView2 SDK 1.0.4443.33 (steckt in Kolk.exe) | BSD-3-Clause, Text liegt der Installation bei | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
+| Rust-Pakete in Kolk.exe, darunter tao, wry und der WebView2-Lader von Microsoft | meist MIT oder Apache 2.0, alle Texte in [RUST-LIZENZEN.txt](programm/RUST-LIZENZEN.txt) | https://crates.io |
 | OpenCode 2.7.0 | MIT | https://github.com/anomalyco/opencode |
 | PDF.js 6.5.438 (Mozilla, liest PDF in Kolk Code) | Apache 2.0, Text liegt in `opencode/office/` | https://github.com/mozilla/pdf.js |
 | Muse Glimmer 1.5 30B (Meta) | Apache 2.0, dazu Metas Nutzungsrichtlinie | https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B |

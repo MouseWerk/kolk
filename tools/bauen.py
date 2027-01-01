@@ -1,11 +1,10 @@
-"""Baut Kolk. Aufruf: python tools/bauen.py [--offline] [--tests]
+"""Baut Kolk. Aufruf: python tools/bauen.py [--offline] [--tests] [--lizenzen]
 Ergebnis in fertig/: Kolk-Setup.exe (Setup und Programm in einem), mit --offline auch Kolk-Setup-Offline.exe, mit --tests Kolk-Test.exe.
-Gebraucht werden Python und der C#-Compiler aus Visual Studio oder den kostenlosen Build Tools."""
-import glob, hashlib, io, json, os, pathlib, shutil, subprocess, sys, tempfile, urllib.request, zipfile
+Gebraucht werden Python, Rust und die kostenlosen Visual Studio Build Tools. --lizenzen nach jeder Änderung an den Rust-Paketen mitgeben."""
+import hashlib, json, os, pathlib, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 OUT, SRC, PAY = REPO / "fertig", REPO / "programm", REPO / "payload" / "runtime"
-WEBVIEW = ("1.0.4443.33", "a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b")
 m = json.load(open(REPO / "manifest.json", encoding="utf8"))
 
 
@@ -19,32 +18,31 @@ def fetch(url, sha, path):
     return path
 
 
-def compiler():
-    where = pathlib.Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-    out = subprocess.run([where, "-latest", "-products", "*", "-find", r"MSBuild\**\Bin\Roslyn\csc.exe"], capture_output=True, text=True).stdout.split("\n")
-    if not out[0].strip():
-        sys.exit("C#-Compiler fehlt. Bitte die Visual Studio Build Tools installieren.")
-    return out[0].strip()
+def build(tests):
+    """Der Bauordner liegt im Temp-Ordner, denn der Linker von Microsoft kommt mit sehr langen Pfaden nicht zurecht."""
+    target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or pathlib.Path(tempfile.gettempdir()) / "kolk-bau")
+    if not shutil.which("cargo"):
+        sys.exit("Rust fehlt. Bitte von https://rustup.rs installieren, dazu die Visual Studio Build Tools.")
+    if subprocess.run(["cargo", "build", "--release", "--locked"], cwd=SRC, env=os.environ | {"CARGO_TARGET_DIR": str(target)}).returncode:
+        sys.exit("Der Bau ist fehlgeschlagen.")
+    for src, name in [("Kolk.exe", "Kolk-Setup.exe")] + ([("Kolk-Test.exe", "Kolk-Test.exe")] if tests else []):
+        shutil.copyfile(target / "release" / src, OUT / name); print(name, f"{(OUT / name).stat().st_size / 1e6:.1f} MB")
 
 
-def build(out, tmp, tests=False):
-    fw = pathlib.Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319"
-    res = {"manifest.json": REPO / "manifest.json", "LICENSE": REPO / "LICENSE", "LIZENZEN.md": REPO / "LIZENZEN.md", "kolk.ico": SRC / "kolk.ico", "Fenster.xaml": SRC / "Fenster.xaml", "chat.js": SRC / "chat.js", "code.js": SRC / "code.js"}
-    res |= {f.relative_to(REPO).as_posix(): f for f in (REPO / "opencode").rglob("*") if f.is_file()}
-    with zipfile.ZipFile(fetch(f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW[0]}/microsoft.web.webview2.{WEBVIEW[0]}.nupkg", WEBVIEW[1], REPO / "payload/bau/webview2.zip")) as z:
-        for n in ("lib/net462/Microsoft.Web.WebView2.Core.dll", "lib/net462/Microsoft.Web.WebView2.Wpf.dll", "runtimes/win-x64/native/WebView2Loader.dll"):
-            f = tmp / n.split("/")[-1]; f.write_bytes(z.read(n)); res[f.name] = f
-        (tmp / "webview2.txt").write_bytes(z.read("LICENSE.txt")); res["WebView2-Lizenz.txt"] = tmp / "webview2.txt"
-    (tmp / "version.cs").write_text(f'[assembly: System.Reflection.AssemblyVersion("{m["version"]}.0")]', encoding="utf8")
-    libs = [fw / f"{n}.dll" for n in ("System", "System.Core", "System.Xml", "System.Web.Extensions", "System.Management", "System.Windows.Forms", "System.Drawing", "System.IO.Compression", "System.IO.Compression.FileSystem", "System.Xaml", "Microsoft.CSharp", "netstandard")]
-    libs += [fw / "WPF" / f"{n}.dll" for n in ("PresentationFramework", "PresentationCore", "WindowsBase", "UIAutomationProvider", "UIAutomationTypes")] + [tmp / "Microsoft.Web.WebView2.Core.dll", tmp / "Microsoft.Web.WebView2.Wpf.dll"]
-    args = ["/nologo", "/langversion:latest", "/platform:x64", "/optimize+", "/deterministic", "/codepage:65001", "/nowarn:1701,1702", f"/target:{'exe' if tests else 'winexe'}", f"/win32icon:{SRC / 'kolk.ico'}", f"/win32manifest:{SRC / 'app.manifest'}", f"/out:{out}", "/main:Kolk." + ("Tests" if tests else "Programm")]
-    args += [f"/r:{x}" for x in libs if x.exists()] + [f"/resource:{p},{n}" for n, p in res.items()] + [str(x) for x in SRC.glob("*.cs")] + [str(tmp / "version.cs")] + ([str(REPO / "tests/Tests.cs")] if tests else [])
-    (tmp / "args.rsp").write_text("\n".join(f'"{a}"' if " " in a or "," in a else a for a in args), encoding="utf8")
-    r = subprocess.run([compiler(), "/noconfig", f"@{tmp / 'args.rsp'}"], capture_output=True, text=True, encoding="utf8", errors="replace")
-    if r.returncode:
-        sys.exit(r.stdout + r.stderr)
-    print(out.name, f"{out.stat().st_size / 1e6:.1f} MB")
+def licenses():
+    """Sammelt die Lizenztexte aller Rust-Pakete, die im Programm stecken."""
+    run = lambda *a: subprocess.run(["cargo", *a], cwd=SRC, capture_output=True, text=True, encoding="utf8", check=True).stdout
+    used = {tuple(x.split()[:2]) for x in run("tree", "-e", "normal", "--prefix", "none", "--target", "x86_64-pc-windows-msvc").splitlines() if x.strip()}
+    texts = {}
+    for p in json.loads(run("metadata", "--format-version", "1", "--locked"))["packages"]:
+        if (p["name"], "v" + p["version"]) not in used or p["name"] == "kolk":
+            continue
+        d = pathlib.Path(p["manifest_path"]).parent; name = f'{p["name"]} {p["version"]} ({p["license"]})'
+        files = sorted(f for f in d.iterdir() if f.is_file() and f.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")))
+        for t in {"\n".join(x.rstrip() for x in f.read_text("utf8", "replace").strip().splitlines()) for f in files} or {"Lizenztext siehe " + (p["repository"] or p["name"])}:
+            texts.setdefault(t, []).append(name)
+    out = "Rust-Pakete in Kolk und ihre Lizenztexte\n" + "".join("\n" + "=" * 80 + "\n" + "\n".join(sorted(n)) + "\n\n" + t + "\n" for t, n in sorted(texts.items(), key=lambda x: sorted(x[1])))
+    (SRC / "RUST-LIZENZEN.txt").write_text(out, "utf8", newline="\n"); print("RUST-LIZENZEN.txt", len(used) - 1, "Pakete")
 
 
 def offline(setup, out):
@@ -61,9 +59,8 @@ def offline(setup, out):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory() as t:
-        build(OUT / "Kolk-Setup.exe", pathlib.Path(t))
-        if "--tests" in sys.argv:
-            build(OUT / "Kolk-Test.exe", pathlib.Path(t), True)
+    if "--lizenzen" in sys.argv:
+        licenses()
+    build("--tests" in sys.argv)
     if "--offline" in sys.argv:
         offline(OUT / "Kolk-Setup.exe", OUT / "Kolk-Setup-Offline.exe")

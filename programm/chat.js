@@ -2,7 +2,9 @@
 (() => {
   // Die Oberfläche leitet alle Flächen aus einer Reihe von Grautönen ab. Hier wird die ganze Reihe blau, sonst bleiben schwarze Ränder stehen.
   const css = `:root,.dark{--neutral-50:oklch(97% 0.008 245);--neutral-100:oklch(94% 0.012 245);--neutral-150:oklch(91% 0.016 245);--neutral-200:oklch(88% 0.05 245);--neutral-300:oklch(84% 0.03 245);--neutral-400:oklch(74% 0.045 245);--neutral-500:oklch(60% 0.06 245);--neutral-600:oklch(47% 0.065 245);--neutral-700:oklch(39% 0.065 245);--neutral-750:oklch(32% 0.055 245);--neutral-800:oklch(28.5% 0.05 245);--neutral-900:oklch(23.5% 0.045 245);--neutral-925:oklch(18.5% 0.04 245);--neutral-950:oklch(16% 0.035 245);--green-450:#5ab4f5;--green-550:#2f8fd6;--green-650:#1b75bb;--line-default:#2b5f86;--line-field:#2b5f86;--brand-ink:#001d33}
-    html,body{background:var(--surface-page)!important}
+    html,body{background:#011627!important}:root,.dark{--surface-page:#011627}
+    .chat-message-user .info{display:none!important}.chat-message-user .justify-between>.right-0{opacity:0!important}.chat-message-user:hover .justify-between>.right-0,.chat-message-user:focus-within .justify-between>.right-0{opacity:1!important}
+    button[type=submit]{background:#1c74b6!important;color:#fff!important}button[type=submit]:hover{background:#2484ca!important}
     aside[class*="--sidebar-reveal"]{display:none!important}.cm-placeholder{font-size:0}.cm-placeholder::after{content:"Nachricht schreiben …";font-size:1rem;color:#a9c4d8}
     .kolk-save{font-size:13px;color:var(--fg-muted);padding:2px 8px;border-radius:6px;margin-left:4px;cursor:pointer}.kolk-save:hover{color:var(--fg-default);background:var(--neutral-800)}.kolk-menu{position:fixed;z-index:9999;background:var(--neutral-900);border:1px solid #2b5f86;border-radius:10px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px #0006}.kolk-menu button{padding:7px 18px 7px 12px;text-align:left;font-size:14px;border-radius:7px;cursor:pointer}.kolk-menu button:hover{background:var(--neutral-700)}`;
   const texts = { 'Hello there': 'Womit kann ich helfen?', 'Type a message or upload files to get started': 'Alles bleibt auf diesem PC. Dateien kannst du einfach ins Fenster ziehen.', 'New chat': 'Neuer Chat', 'Search': 'Suchen', 'Settings': 'Einstellungen', 'Recent conversations': 'Letzte Unterhaltungen', 'ki': 'Kolk', 'Theme': 'Farben', 'Send message on Enter': 'Mit Enter senden', 'When off, Enter adds a new line and Ctrl/Cmd + Enter sends.': 'Ausgeschaltet macht Enter eine neue Zeile, gesendet wird mit Strg + Enter.', 'Show statistics': 'Tempo anzeigen', 'Speed and token counts under each reply.': 'Token und Tempo unter jeder Antwort.', 'System message': 'Anweisung an die KI', 'Tells the model how to respond.': 'Sagt der KI, wie sie antworten soll.', 'Show advanced settings': 'Erweiterte Einstellungen', 'Reasoning': 'Überlegungen', 'Reasoning...': 'Überlegt …', 'Copy': 'Kopieren', 'Edit': 'Bearbeiten', 'Regenerate': 'Neu antworten', 'Continue': 'Weiterschreiben', 'Fork conversation': 'Ab hier abzweigen', 'Fork': 'Abzweigen', 'Share': 'Teilen', 'Delete': 'Löschen', 'Cancel': 'Abbrechen', 'Save': 'Speichern', 'Processing...': 'Liest …', 'Generating...': 'Schreibt …', 'Images': 'Bilder', 'Files': 'Dateien', 'Text Files': 'Textdateien', 'PDF Files': 'PDF-Dateien', 'Add files': 'Dateien anhängen', 'System Message': 'Anweisung an die KI', 'Off': 'Aus', 'Low': 'Kurz', 'Medium': 'Mittel', 'High': 'Lang', 'Max': 'Maximal' };
@@ -89,8 +91,13 @@
   const tell = async () => {
     try {
       const all = await db('readonly', (t, done) => { t.objectStore('conversations').getAll().onsuccess = e => done(e.target.result); });
-      const chats = all.sort((a, b) => b.lastModified - a.lastModified).slice(0, 200).map(c => ({ id: c.id, name: c.name })), s = JSON.stringify(chats);
-      if (s !== last) { last = s; window.chrome?.webview?.postMessage({ chats }); }
+      // Ein Chat von der Startseite heißt sonst nur "Chat" mit Datum. Die erste Frage sagt mehr.
+      for (const c of all) if (/^Chat \d/.test(c.name)) {
+        const m = await db('readonly', (t, done) => { t.objectStore('messages').index('convId').getAll(c.id).onsuccess = e => done(e.target.result); }), q = m.filter(x => x.role === 'user').sort((a, b) => a.timestamp - b.timestamp)[0]?.content;
+        const n = typeof q === 'string' && q.replace(/\s+/g, ' ').trim(); if (n) { c.name = n.length > 60 ? n.slice(0, 57).trimEnd() + ' …' : n; await db('readwrite', t => { const s = t.objectStore('conversations'); s.get(c.id).onsuccess = e => { if (e.target.result) s.put({ ...e.target.result, name: c.name }); }; }); }
+      }
+      const chats = all.sort((a, b) => b.lastModified - a.lastModified).slice(0, 200).map(c => ({ id: c.id, name: c.name, zeit: c.lastModified })), s = JSON.stringify(chats);
+      if (s !== last) { last = s; window.ipc?.postMessage(JSON.stringify({ chats })); }
     } catch {}
   };
   setInterval(tell, 1500); tell();
