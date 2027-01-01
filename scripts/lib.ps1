@@ -1,0 +1,234 @@
+﻿# Gemeinsame Funktionen. Läuft mit Windows PowerShell 5.1, ohne Admin-Rechte.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$script:AppDir = Split-Path -Parent $PSScriptRoot
+if (-not $global:KI) { $global:KI = [hashtable]::Synchronized(@{ Text = ''; Pct = -1; Console = $true; Last = ''; Cancel = $false }) }
+
+function Report([string]$Text, [double]$Pct = -1) {
+    $global:KI.Text = $Text; $global:KI.Pct = $Pct
+    if ($global:KI.Cancel) { throw 'Vom Benutzer abgebrochen.' }
+    if ($global:KI.Console) {
+        if ($Pct -ge 0) { Write-Host ("`r  {0,3:N0} %  {1}" -f $Pct, $Text).PadRight(100) -NoNewline; $global:KI.Last = 'p' }
+        elseif ($Text -ne $global:KI.Last) { if ($global:KI.Last -eq 'p') { Write-Host '' }; Write-Host "> $Text"; $global:KI.Last = $Text }
+    }
+}
+
+function Read-Json([string]$Path) { [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json }
+function Write-Text([string]$Path, [string]$Text) {
+    $tmp = "$Path.tmp"; [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $tmp -Destination $Path -Force
+}
+function Write-Json([string]$Path, $Object) { Write-Text $Path ($Object | ConvertTo-Json -Depth 20) }
+function Get-Manifest { Read-Json (Join-Path $script:AppDir 'manifest.json') }
+function Get-DefaultRoot { Join-Path $env:LOCALAPPDATA 'LokaleKI' }
+
+# ---------------------------------------------------------------- Hardware
+function Get-Hardware {
+    $gpus = @()
+    $class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    foreach ($k in @(Get-ChildItem $class -ErrorAction SilentlyContinue)) {
+        $p = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
+        if (-not $p.DriverDesc -or "$($p.MatchingDeviceId)" -notmatch '^pci\\ven_([0-9a-f]{4})') { continue }
+        $vendor = switch ($Matches[1]) { '10de' { 'NVIDIA' } '1002' { 'AMD' } '8086' { 'Intel' } default { 'Andere' } }
+        $mem = $p.'HardwareInformation.qwMemorySize'
+        if ($mem -is [byte[]]) { $mem = [BitConverter]::ToInt64($mem, 0) }
+        $gpus += [pscustomobject]@{ Name = $p.DriverDesc; Vendor = $vendor; VramMiB = [int]([double]$mem / 1MB) }
+    }
+    $smi = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'
+    if (Test-Path $smi) {
+        try {
+            $rows = @(& $smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>$null)
+            if ($LASTEXITCODE -eq 0 -and $rows.Count) {
+                $gpus = @($gpus | Where-Object { $_.Vendor -ne 'NVIDIA' })
+                foreach ($r in $rows) { $c = $r -split ','; $gpus += [pscustomobject]@{ Name = $c[0].Trim(); Vendor = 'NVIDIA'; VramMiB = [int]$c[1].Trim() } }
+            }
+        } catch { }
+    }
+    $os = Get-CimInstance Win32_OperatingSystem
+    $cpu = @(Get-CimInstance Win32_Processor)[0]
+    [pscustomobject]@{
+        Gpus = @($gpus | Sort-Object VramMiB -Descending)
+        RamGiB = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+        Cpu = $cpu.Name.Trim(); Cores = [int]$cpu.NumberOfCores
+        Arch = $env:PROCESSOR_ARCHITECTURE
+    }
+}
+function Get-FreeRamMiB { [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
+# Ab 3,5 GB eigenem Speicher zählt eine Karte; kleinere Chips (Office-Grafik) bremsen eher.
+function Get-MainGpu($Hw) { @($Hw.Gpus | Where-Object { $_.VramMiB -ge 3500 })[0] }
+
+function Select-Profile($Manifest, $Hw) {
+    $gpu = Get-MainGpu $Hw
+    $vram = if ($gpu) { $gpu.VramMiB } else { 0 }
+    foreach ($p in $Manifest.profiles) {
+        if ($p.minVramMiB -le $vram -and $p.minRamGiB -le $Hw.RamGiB) { return $p }
+    }
+    return $null
+}
+function Get-RuntimeOrder($Hw) {
+    $gpu = Get-MainGpu $Hw
+    if (-not $gpu) { return @('cpu') }
+    if ($gpu.Vendor -eq 'NVIDIA') { return @('cuda', 'vulkan', 'cpu') }
+    return @('vulkan', 'cpu')
+}
+
+# ---------------------------------------------------------------- Kontext und Speicher
+# Stufe 0 = Bestwert. Jeder Speicherfehler erhöht die Stufe: erst ohne Turbo-Modell, dann weniger Kontext, zuletzt nur Prozessor.
+function Get-LaunchPlan($Profile, [int]$FreeVramMiB, [int]$FreeRamMiB, [int]$Level = 0, [bool]$DraftWanted = $true) {
+    $ladder = 131072, 98304, 65536, 49152, 32768, 24576, 16384
+    $maxCtx = if ($Profile.maxCtx) { [int]$Profile.maxCtx } else { 131072 }
+    $onGpu = $FreeVramMiB -ge ($Profile.gpuMiB + 1700)
+    $avail = if ($onGpu) { $FreeVramMiB - $Profile.gpuMiB - 1700 } else { $FreeRamMiB - $Profile.ramMiB - 1500 }
+    $draft = $false; $steps = $Level
+    if ($onGpu -and $DraftWanted -and $Profile.draft -and ($avail - $Profile.draftMiB) * 1MB -ge 65536 * $Profile.kvBytes) {
+        $avail -= $Profile.draftMiB; if ($Level -eq 0) { $draft = $true } else { $steps-- }
+    }
+    $i = 0
+    while ($i -lt $ladder.Count - 1 -and ($ladder[$i] -gt $maxCtx -or [double]$ladder[$i] * $Profile.kvBytes -gt [double]$avail * 1MB)) { $i++ }
+    $target = $i + $steps
+    [pscustomobject]@{
+        Ctx = $ladder[[math]::Min($target, $ladder.Count - 1)]
+        Draft = $draft
+        OnGpu = $onGpu
+        CpuOnly = ($FreeVramMiB -le 0) -or ($target -gt $ladder.Count - 1)
+        GiveUp = $target -gt $ladder.Count
+    }
+}
+function Get-FreeVramMiB([string]$RuntimeDir) {
+    $out = & (Join-Path $RuntimeDir 'llama-server.exe') --list-devices 2>&1 | Out-String
+    $best = 0
+    foreach ($m in [regex]::Matches($out, '\((\d+) MiB, (\d+) MiB free\)')) { $best = [math]::Max($best, [int]$m.Groups[2].Value) }
+    return $best
+}
+
+# ---------------------------------------------------------------- Dateien beschaffen
+function Get-ProxyArgs([string]$Url) {
+    try {
+        $u = [Uri]$Url; $p = [Net.WebRequest]::GetSystemWebProxy().GetProxy($u)
+        if ($p -and $p.Authority -ne $u.Authority) { return @('--proxy', $p.AbsoluteUri, '--proxy-anyauth', '--proxy-user', ':') }
+    } catch { }
+    return @()
+}
+function Invoke-Download([string]$Url, [string]$Dest, [long]$Size, [string]$Label) {
+    $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+    if (-not (Test-Path $curl)) { throw 'curl.exe fehlt (Windows 10 Version 1803 oder neuer nötig).' }
+    for ($try = 1; $try -le 8; $try++) {
+        if ((Test-Path -LiteralPath $Dest) -and $Size -and (Get-Item -LiteralPath $Dest).Length -gt $Size) { Remove-Item -LiteralPath $Dest }
+        if ((Test-Path -LiteralPath $Dest) -and $Size -and (Get-Item -LiteralPath $Dest).Length -eq $Size) { return }
+        $argv = @('-sSL', '--fail', '--ssl-revoke-best-effort', '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '-C', '-', '-o', "`"$Dest`"") + (Get-ProxyArgs $Url) + @("`"$Url`"")
+        $p = Start-Process $curl -ArgumentList $argv -PassThru -WindowStyle Hidden
+        $null = $p.Handle
+        $t0 = Get-Date; $b0 = if (Test-Path -LiteralPath $Dest) { (Get-Item -LiteralPath $Dest).Length } else { 0 }
+        try {
+            while (-not $p.WaitForExit(700)) {
+                if (Test-Path -LiteralPath $Dest) {
+                    $b = (New-Object IO.FileInfo $Dest).Length
+                    $mbs = ($b - $b0) / 1MB / [math]::Max(0.5, ((Get-Date) - $t0).TotalSeconds)
+                    $pct = if ($Size) { 100 * $b / $Size } else { 0 }
+                    Report ("{0}: {1:N1} von {2:N1} GB, {3:N1} MB/s" -f $Label, ($b / 1e9), ($Size / 1e9), $mbs) $pct
+                }
+            }
+        } finally { if (-not $p.HasExited) { $p.Kill() } }
+        if ($p.ExitCode -eq 0) { return }
+        if ($p.ExitCode -eq 22) { throw "Nicht gefunden oder gesperrt: $Url" }
+        Start-Sleep -Seconds ([math]::Min(30, 3 * $try))
+    }
+    throw "Download fehlgeschlagen (curl-Fehler $($p.ExitCode)): $Url"
+}
+# Kopiert eine oder mehrere Quelldateien hintereinander und prüft dabei die SHA-256-Summe. Dest leer = nur prüfen.
+function Copy-Verified([string[]]$Sources, [string]$Dest, [long]$Size, [string]$Sha, [string]$Label) {
+    $hash = New-Object Security.Cryptography.SHA256CryptoServiceProvider; $buf = New-Object byte[] 8MB; $done = 0L; $n = 0
+    $out = if ($Dest) { [IO.File]::Create($Dest) } else { $null }
+    try {
+        foreach ($s in $Sources) {
+            $in = New-Object IO.FileStream($s, 'Open', 'Read', 'Read', 1MB, 'SequentialScan')
+            try {
+                while (($r = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+                    $null = $hash.TransformBlock($buf, 0, $r, $null, 0); if ($out) { $out.Write($buf, 0, $r) }
+                    $done += $r; if (($n++ % 12) -eq 0 -and $Size) { Report "${Label}: $(if ($out) {'kopieren und prüfen'} else {'prüfen'})" (100 * $done / $Size) }
+                }
+            } finally { $in.Dispose() }
+        }
+        $null = $hash.TransformFinalBlock($buf, 0, 0)
+    } finally { if ($out) { $out.Dispose() } }
+    return ([BitConverter]::ToString($hash.Hash) -replace '-', '').ToLower() -eq $Sha
+}
+function Get-PartNames($File, [long]$PartSize) {
+    $n = [int][math]::Ceiling($File.size / $PartSize)
+    1..$n | ForEach-Object { '{0}.{1:000}' -f $File.sha256.Substring(0, 16), $_ }
+}
+function Split-Asset([string]$Source, $File, [string]$DestDir, [long]$PartSize) {
+    $null = New-Item -ItemType Directory -Force $DestDir; $buf = New-Object byte[] 8MB; $in = [IO.File]::OpenRead($Source); $done = 0L
+    try { foreach ($n in (Get-PartNames $File $PartSize)) {
+            $out = [IO.File]::Create((Join-Path $DestDir $n)); $left = $PartSize
+            try { while ($left -gt 0 -and ($r = $in.Read($buf, 0, [int][math]::Min($buf.Length, $left))) -gt 0) { $out.Write($buf, 0, $r); $left -= $r; $done += $r; Report "$($File.name): in Teile zerlegen" (100 * $done / $File.size) } } finally { $out.Dispose() }
+        } } finally { $in.Dispose() }
+}
+function Test-FreeSpace([string]$Dir, [long]$Need) {
+    $root = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Dir))
+    if ($root -like '\\*') { return }
+    $free = (New-Object IO.DriveInfo $root).AvailableFreeSpace
+    if ($free -lt $Need + 2GB) { throw ("Zu wenig Platz auf {0}: {1:N1} GB nötig, {2:N1} GB frei." -f $root, (($Need + 2GB) / 1e9), ($free / 1e9)) }
+}
+# Reihenfolge: schon installiert, Offline-Paket (ganz oder geteilt), GitHub-Spiegel, Original-Quelle.
+function Get-Asset($File, [string]$DestDir, [string]$PackageDir, $Manifest, [bool]$Online = $true) {
+    $null = New-Item -ItemType Directory -Force $DestDir
+    $dest = Join-Path $DestDir $File.name; $ok = "$dest.ok"; $part = "$dest.part"
+    if ((Test-Path -LiteralPath $dest) -and (Test-Path -LiteralPath $ok) -and ([IO.File]::ReadAllText($ok).Trim() -eq $File.sha256) -and (Get-Item -LiteralPath $dest).Length -eq $File.size) { return $dest }
+    $label = $File.name
+    if (Test-Path -LiteralPath $dest) {
+        if ((Get-Item -LiteralPath $dest).Length -eq $File.size -and (Copy-Verified @($dest) '' $File.size $File.sha256 $label)) { Write-Text $ok $File.sha256; return $dest }
+        Remove-Item -LiteralPath $dest -Force
+    }
+    if ($PackageDir -and (Test-Path -LiteralPath $PackageDir)) {
+        $whole = Join-Path $PackageDir $File.name
+        $parts = @(Get-PartNames $File $Manifest.partSize | ForEach-Object { Join-Path $PackageDir $_ })
+        $src = if (Test-Path -LiteralPath $whole) { @($whole) } elseif (@($parts | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0) { $parts } else { $null }
+        if ($src) {
+            $linked = $false
+            if ($src.Count -eq 1 -and [IO.Path]::GetPathRoot($src[0]) -eq [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($dest))) {
+                try { $null = New-Item -ItemType HardLink -Path $part -Target $src[0] -Force; $linked = $true } catch { }
+            }
+            if ($linked) { $good = Copy-Verified @($part) '' $File.size $File.sha256 $label }
+            else { Test-FreeSpace $DestDir $File.size; $good = Copy-Verified $src $part $File.size $File.sha256 $label }
+            if ($good) { Move-Item -LiteralPath $part $dest -Force; Write-Text $ok $File.sha256; return $dest }
+            Remove-Item -LiteralPath $part -Force
+            if (-not $Online) { throw "Datei im Offline-Paket ist beschädigt: $($File.name)" }
+        }
+    }
+    if (-not $Online) { throw "Fehlt im Offline-Paket: $($File.name)" }
+    $have = if (Test-Path -LiteralPath $part) { (Get-Item -LiteralPath $part).Length } else { 0 }
+    Test-FreeSpace $DestDir ([math]::Max(0, $File.size - $have))
+    $errors = @()
+    foreach ($source in 'original', 'spiegel') {
+        try {
+            if ($source -eq 'original') { Invoke-Download $File.url $part $File.size $label }
+            else {
+                if (-not $Manifest.repo) { continue }
+                Test-FreeSpace $DestDir ($File.size * 2); $paths = @()
+                foreach ($n in (Get-PartNames $File $Manifest.partSize)) {
+                    $pp = Join-Path $DestDir $n; $i = $paths.Count
+                    $len = [math]::Min($Manifest.partSize, $File.size - $i * $Manifest.partSize)
+                    Invoke-Download "https://github.com/$($Manifest.repo)/releases/download/$($Manifest.mirrorTag)/$n" $pp $len "$label Teil $($i + 1)"
+                    $paths += $pp
+                }
+                if (Copy-Verified $paths $part $File.size $File.sha256 $label) { $paths | ForEach-Object { Remove-Item -LiteralPath $_ } }
+            }
+            if (Copy-Verified @($part) '' $File.size $File.sha256 $label) { Move-Item -LiteralPath $part $dest -Force; Write-Text $ok $File.sha256; return $dest }
+            Remove-Item -LiteralPath $part -Force; $errors += "${source}: Prüfsumme falsch"
+        } catch { if ($global:KI.Cancel) { throw }; $errors += "${source}: $($_.Exception.Message)" }
+    }
+    throw "$($File.name) konnte nicht geladen werden.`n$($errors -join "`n")"
+}
+function Expand-Zip([string]$Zip, [string]$Dir) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $a = [IO.Compression.ZipFile]::OpenRead($Zip); $base = [IO.Path]::GetFullPath($Dir).TrimEnd('\') + '\'
+    try {
+        foreach ($e in $a.Entries) {
+            if (-not $e.Name) { continue }
+            $t = [IO.Path]::GetFullPath((Join-Path $Dir $e.FullName))
+            if (-not $t.StartsWith($base, 'OrdinalIgnoreCase')) { throw "Unsicherer Pfad im Archiv: $($e.FullName)" }
+            $null = [IO.Directory]::CreateDirectory((Split-Path $t)); [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $t, $true)
+        }
+    } finally { $a.Dispose() }
+}

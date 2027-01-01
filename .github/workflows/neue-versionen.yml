@@ -1,0 +1,21 @@
+name: Neue Versionen suchen
+on:
+  schedule: [{ cron: "0 6 * * 1" }]
+  workflow_dispatch:
+permissions: { contents: write, issues: write }
+jobs:
+  suchen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: suche
+        run: python3 tools/neue-versionen.py
+        env: { GH_TOKEN: "${{ github.token }}" }
+      # Nichts geht ungeprüft live: Änderungen landen auf einem Branch, ein Issue meldet sie.
+      - if: steps.suche.outputs.neu == 'ja'
+        env: { GH_TOKEN: "${{ github.token }}", V: "${{ steps.suche.outputs.version }}" }
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git checkout -b "update/$V"; git add manifest.json; git commit -m "Version $V"; git push -f origin "update/$V"
+          printf '\n\nÄnderungen: https://github.com/%s/compare/update/%s\n\nNach einem Test mergen und den Tag v%s setzen.\n' "$GITHUB_REPOSITORY" "$V" "$V" >> bericht.md
+          gh issue create --title "Neue Version $V testen" --body-file bericht.md

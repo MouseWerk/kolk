@@ -1,0 +1,127 @@
+﻿# Installation und Update. Alles landet in einem Ordner im Benutzerprofil.
+function Add-Msvc([string]$Whl, [string]$Dir) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $a = [IO.Compression.ZipFile]::OpenRead($Whl)
+    try { foreach ($n in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            $e = @($a.Entries | Where-Object { $_.Name -eq $n })[0]
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $Dir $n), $true) } } finally { $a.Dispose() }
+}
+function Install-Unpacked([string]$Target, [string]$Exe, $Files, [string]$Cache, [string]$Pkg, $M, [bool]$Online, [string]$Label) {
+    $mark = Join-Path $Target '.fertig'; $want = ($Files | ForEach-Object { $_.sha256 }) -join ','
+    if ((Test-Path $mark) -and [IO.File]::ReadAllText($mark) -eq $want -and (Test-Path (Join-Path $Target $Exe))) { return }
+    if (Test-Path $Target) { Remove-Item -LiteralPath $Target -Recurse -Force }
+    $zips = @($Files | ForEach-Object { Get-Asset $_ $Cache $Pkg $M $Online })
+    $msvc = Get-Asset $M.msvc $Cache $Pkg $M $Online
+    Report "$Label wird entpackt"
+    $null = New-Item -ItemType Directory -Force $Target
+    foreach ($z in $zips) { Expand-Zip $z $Target }
+    Add-Msvc $msvc $Target; Write-Text $mark $want
+    foreach ($z in $zips) { Remove-Item -LiteralPath $z, "$z.ok" }
+}
+function Test-Exe([string]$Exe, [string]$Arg) {
+    try { $o = & $Exe $Arg 2>&1 | Out-String; return @{ ok = ($LASTEXITCODE -eq 0); out = $o } } catch { return @{ ok = $false; out = "$($_.Exception.Message)" } }
+}
+function New-Shortcuts([string]$Root) {
+    $sh = New-Object -ComObject WScript.Shell
+    $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lokale KI'; $null = New-Item -ItemType Directory -Force $menu
+    $desk = [Environment]::GetFolderPath('Desktop')
+    $items = @(@('KI Chat', 'KI Chat.cmd', 'shell32.dll,13'), @('KI Code', 'KI Code.cmd', 'shell32.dll,2'), @('KI Verwaltung', 'KI Verwaltung.cmd', 'shell32.dll,21'))
+    foreach ($i in $items) { foreach ($d in $menu, $desk) {
+            if ($d -eq $desk -and $i[0] -eq 'KI Verwaltung') { continue }
+            $l = $sh.CreateShortcut((Join-Path $d "$($i[0]).lnk")); $l.TargetPath = Join-Path $Root $i[1]; $l.WorkingDirectory = $Root; $l.IconLocation = "$env:SystemRoot\System32\$($i[2])"; $l.WindowStyle = 7
+            if ($i[0] -eq 'KI Code') { $l.WindowStyle = 1 }
+            $l.Save() } }
+}
+function Write-Launchers([string]$Root) {
+    foreach ($x in @(@('KI Chat', 'chat'), @('KI Code', 'code'), @('KI Verwaltung', 'verwaltung'), @('KI Stop', 'stop'), @('KI Update', 'update'), @('KI Deinstallieren', 'deinstallieren'))) {
+        $c = "@echo off`r`nsetlocal`r`nset /p V=<`"%~dp0app\aktuell.txt`"`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\%V%\scripts\ki.ps1`" $($x[1]) %*`r`n"
+        [IO.File]::WriteAllText((Join-Path $Root "$($x[0]).cmd"), $c, [Text.Encoding]::ASCII)
+    }
+}
+function Remove-Unused([string]$Root, [string[]]$KeepVersions) {
+    $dirs = @{ runtime = @(); agent = @(); models = @() }
+    foreach ($v in $KeepVersions) {
+        $f = Join-Path $Root "app\$v\install.json"; if (-not (Test-Path $f)) { continue }; $i = Read-Json $f
+        $dirs.runtime += $i.runtimeDir; $dirs.agent += $i.agentDir; $dirs.models += @($i.profile.files | ForEach-Object { $_.name; "$($_.name).ok" })
+        if ($i.profile.draft) { $dirs.models += $i.profile.draft.name, "$($i.profile.draft.name).ok" }
+    }
+    foreach ($k in $dirs.Keys) { foreach ($e in @(Get-ChildItem (Join-Path $Root $k) -ErrorAction SilentlyContinue)) { if ($dirs[$k] -notcontains $e.Name -and $e.Name -notlike '*.part') { Remove-Item -LiteralPath $e.FullName -Recurse -Force } } }
+    foreach ($e in @(Get-ChildItem (Join-Path $Root 'app') -Directory)) { if ($KeepVersions -notcontains $e.Name) { Remove-Item -LiteralPath $e.FullName -Recurse -Force } }
+}
+function Install-LokaleKI([string]$Root, [string]$SourceDir, [string]$ProfileId = '', [bool]$Online = $true, [bool]$Shortcuts = $true) {
+    $m = Read-Json (Join-Path $SourceDir 'manifest.json'); $pkg = Join-Path $SourceDir 'payload'; $Root = [IO.Path]::GetFullPath($Root)
+    if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw "Dieser PC hat einen $($env:PROCESSOR_ARCHITECTURE)-Prozessor. Unterstützt wird bisher nur x64 (Intel/AMD)." }
+    Report 'Hardware wird geprüft'; $hw = Get-Hardware
+    $prof = if ($ProfileId) { @($m.profiles | Where-Object { $_.id -eq $ProfileId })[0] } else { Select-Profile $m $hw }
+    if (-not $prof) { throw 'Dieser PC hat zu wenig Arbeitsspeicher. Nötig sind mindestens 8 GB RAM.' }
+    foreach ($d in 'app', 'runtime', 'agent', 'models', 'state', 'logs', 'cache') { $null = New-Item -ItemType Directory -Force (Join-Path $Root $d) }
+    Stop-Server $Root
+    $cache = Join-Path $Root 'cache'
+
+    $rt = $null; $why = @()
+    foreach ($name in (Get-RuntimeOrder $hw)) {
+        $r = $m.runtimes.$name; $dir = Join-Path $Root "runtime\$($r.dir)"
+        try { Install-Unpacked $dir 'llama-server.exe' @($r.files) $cache (Join-Path $pkg 'runtime') $m $Online $r.title }
+        catch { if ($global:KI.Cancel) { throw }; $why += "${name}: $($_.Exception.Message)"; continue }
+        $t = Test-Exe (Join-Path $dir 'llama-server.exe') '--list-devices'
+        if ($t.ok -and ($name -eq 'cpu' -or $t.out -match 'MiB free')) { $rt = @{ name = $name; dir = $r.dir }; break }
+        $why += "${name}: startet nicht oder findet keine Grafikkarte. $($t.out.Trim())"
+    }
+    if (-not $rt) { throw "Kein KI-Programm ließ sich starten. Häufigster Grund: Die Firma erlaubt keine Programme aus dem Benutzerordner (AppLocker). Dann muss die IT den Ordner $Root freigeben.`n$($why -join "`n")" }
+
+    $agentDir = $null
+    foreach ($v in 'standard', 'baseline') {
+        $a = $m.agent.$v; $dir = Join-Path $Root "agent\$($a.dir)"
+        try { Install-Unpacked $dir 'opencode.exe' @($a) $cache (Join-Path $pkg 'runtime') $m $Online $m.agent.title } catch { if ($global:KI.Cancel) { throw }; $why += "$v`: $($_.Exception.Message)"; continue }
+        $t = Test-Exe (Join-Path $dir 'opencode.exe') '--version'; if ($t.ok) { $agentDir = $a.dir; break }; $why += "OpenCode ${v}: $($t.out.Trim())"
+    }
+    if (-not $agentDir) { throw "Der Coding-Agent ließ sich nicht starten.`n$($why -join "`n")" }
+
+    foreach ($f in @($prof.files) + @($prof.draft)) { if ($f) { $null = Get-Asset $f (Join-Path $Root 'models') (Join-Path $pkg 'models') $m $Online } }
+
+    Report 'Programmdateien werden eingerichtet'
+    $ver = $m.version; $app = Join-Path $Root "app\$ver"; $cur = Join-Path $Root 'app\aktuell.txt'
+    $prev = if (Test-Path $cur) { [IO.File]::ReadAllText($cur).Trim() } else { '' }
+    if ([IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -ne $app) {
+        $null = New-Item -ItemType Directory -Force (Join-Path $app 'scripts')
+        Copy-Item (Join-Path $SourceDir 'manifest.json') $app -Force; Copy-Item (Join-Path $SourceDir 'scripts\*') (Join-Path $app 'scripts') -Force
+        Get-ChildItem $app -Recurse -File | Unblock-File
+    }
+    $backup = if (Test-Path "$app\install.json") { [IO.File]::ReadAllText("$app\install.json") } else { $null }
+    $info = [ordered]@{ version = $ver; installed = (Get-Date).ToString('s'); runtime = $rt.name; runtimeDir = $rt.dir; agentDir = $agentDir; profile = $prof; hardware = $hw; notes = $why }
+    Write-Json "$app\install.json" $info
+    $tune = Join-Path $Root 'state\tuning.json'; if (Test-Path $tune) { Remove-Item $tune }
+
+    try {
+        Report 'Modell wird zum ersten Mal gestartet'
+        $s = Confirm-Server $Root $app; Report 'Geschwindigkeit wird gemessen'; $tps = Measure-Speed $s.port
+        if ($s.draft) {
+            # Das Turbo-Modell hilft nicht auf jedem PC. Nur behalten, wenn es wirklich schneller ist.
+            Stop-Server $Root; Write-Json $tune @{ level = 0; draft = $false; profile = $prof.id }
+            Report 'Vergleich ohne Turbo-Modell'; $s2 = Confirm-Server $Root $app; $tps2 = Measure-Speed $s2.port
+            if ($tps -gt $tps2 * 1.1) { Stop-Server $Root; Write-Json $tune @{ level = 0; draft = $true; profile = $prof.id }; $s = Confirm-Server $Root $app } else { $tps = $tps2; $s = $s2 }
+        }
+    } catch { Stop-Server $Root; if ($backup) { Write-Text "$app\install.json" $backup }; throw }
+    $info.speed = $tps; $info.ctx = $s.ctx; Write-Json "$app\install.json" $info
+
+    if ($prev -and $prev -ne $ver) { Write-Text (Join-Path $Root 'app\vorher.txt') $prev }
+    Write-Text $cur $ver; Write-Launchers $Root
+    if ($Shortcuts) { New-Shortcuts $Root }
+    $before = Join-Path $Root 'app\vorher.txt'; $keep = @($ver); if (Test-Path $before) { $keep += [IO.File]::ReadAllText($before).Trim() }
+    Remove-Unused $Root $keep
+    Report 'Fertig' 100
+    return [pscustomobject]@{ Version = $ver; Model = $prof.title; Runtime = $rt.name; Ctx = $s.ctx; Speed = $tps; Port = $s.port; Root = $Root; Draft = $s.draft }
+}
+function Get-Update([string]$Root, [string]$AppDir) {
+    $m = Read-Json (Join-Path $AppDir 'manifest.json'); $tmp = Join-Path $Root 'cache\update'
+    if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }; $null = New-Item -ItemType Directory -Force $tmp
+    Report 'Suche nach Updates'
+    Invoke-Download "https://raw.githubusercontent.com/$($m.repo)/$($m.branch)/manifest.json" "$tmp\manifest.json" 0 'Versionsliste'
+    $new = Read-Json "$tmp\manifest.json"
+    if ([version]$new.version -le [version]$m.version) { return $null }
+    Invoke-Download "https://codeload.github.com/$($m.repo)/zip/refs/tags/v$($new.version)" "$tmp\repo.zip" 0 "Version $($new.version)"
+    Expand-Zip "$tmp\repo.zip" "$tmp\neu"
+    $dir = @(Get-ChildItem "$tmp\neu" -Directory)[0].FullName
+    if ((Read-Json "$dir\manifest.json").version -ne $new.version) { throw 'Das Update-Paket passt nicht zur angekündigten Version.' }
+    return [pscustomobject]@{ Version = $new.version; Dir = $dir }
+}

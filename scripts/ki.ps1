@@ -1,0 +1,59 @@
+﻿param([Parameter(Position = 0)][string]$Cmd = 'hilfe', [string]$Root = '', [string]$Ordner = '', [string]$Modell = '', [switch]$Offline, [switch]$Konsole, [switch]$OhneVerknuepfungen,
+    [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
+foreach ($f in 'lib', 'server', 'agent', 'install') { . (Join-Path $PSScriptRoot "$f.ps1") }
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+if (-not $Root) { $Root = if (Test-Path (Join-Path $AppDir '..\aktuell.txt')) { Split-Path -Parent (Split-Path -Parent $AppDir) } else { Get-DefaultRoot } }
+$Root = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+function Show-Result($r) {
+    Write-Host ''; Write-Host "Fertig: $($r.Model)" -ForegroundColor Green
+    Write-Host "  Kontext $($r.Ctx) Token, $($r.Speed) Token/s, Laufzeit $($r.Runtime)"; Write-Host "  Ordner: $($r.Root)"; Write-Host '  Start über "KI Chat" oder "KI Code" auf dem Desktop.'
+}
+try {
+    switch ($Cmd) {
+        'serve' { $global:KI.Console = $false; Start-Supervisor $Root $AppDir }
+        'installieren' {
+            if (-not $Konsole) {
+                try { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode install -Root $Root -SourceDir $AppDir -Offline:$Offline; return }
+                catch { Write-Host "Das Fenster lässt sich hier nicht öffnen, weiter im Textmodus. ($($_.Exception.Message))" -ForegroundColor Yellow }
+            }
+            Show-Result (Install-LokaleKI $Root $AppDir $Modell (-not $Offline) (-not $OhneVerknuepfungen))
+        }
+        'verwaltung' { & (Join-Path $PSScriptRoot 'assistent.ps1') -Mode manage -Root $Root -SourceDir $AppDir }
+        'chat' { $s = Confirm-Server $Root $AppDir; Start-Process "http://127.0.0.1:$($s.port)/" }
+        'code' {
+            if (-not $Ordner -and -not $Rest) { $Ordner = Select-Folder; if (-not $Ordner) { return } }
+            Start-Agent $Root $AppDir $Ordner $Rest
+        }
+        'stop' { Stop-Server $Root; Write-Host 'Gestoppt. Grafik- und Arbeitsspeicher sind wieder frei.' }
+        'status' { $s = Get-State $Root; if ($s) { $s | Format-List } else { 'Server läuft nicht.' }; $i = Get-Install $AppDir; "Version $($i.version), Modell $($i.profile.title), Laufzeit $($i.runtime), gemessen $($i.speed) Token/s" }
+        'hardware' { $h = Get-Hardware; $h | Format-List Cpu, Cores, RamGiB, Arch; $h.Gpus | Format-Table; "Empfehlung: $((Select-Profile (Get-Manifest) $h).title)" }
+        'anpassen' { Stop-Server $Root; $t = Join-Path $Root 'state\tuning.json'; if (Test-Path $t) { Remove-Item $t }; $s = Confirm-Server $Root $AppDir; Write-Host "`nNeu eingestellt: Kontext $($s.ctx), $(Measure-Speed $s.port) Token/s" }
+        'update' {
+            $u = Get-Update $Root $AppDir; if (-not $u) { Write-Host 'Alles ist aktuell.'; return }
+            $same = (Get-Install $AppDir).profile.id; $global:KI.Last = ''
+            & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File "$($u.Dir)\scripts\ki.ps1" installieren -Konsole -Root $Root -Modell $same
+            if ($LASTEXITCODE) { throw 'Das Update hat nicht geklappt. Die bisherige Version bleibt aktiv.' }
+        }
+        'zurueck' {
+            $f = Join-Path $Root 'app\vorher.txt'; if (-not (Test-Path $f)) { Write-Host 'Es gibt keine frühere Version.'; return }
+            $v = [IO.File]::ReadAllText($f).Trim(); $c = [IO.File]::ReadAllText((Join-Path $Root 'app\aktuell.txt')).Trim()
+            Stop-Server $Root; Write-Text (Join-Path $Root 'app\aktuell.txt') $v; Write-Text $f $c; Write-Host "Version $v ist wieder aktiv."
+        }
+        'deinstallieren' {
+            if (-not (Test-Path (Join-Path $Root 'app\aktuell.txt'))) { throw "Keine Installation in $Root." }
+            Write-Host "Gelöscht wird der ganze Ordner $Root samt Modellen und Chatverläufen des Coding-Agenten. Deine Projektordner bleiben."
+            if ((Read-Host 'Zum Löschen LOESCHEN eingeben') -ne 'LOESCHEN') { return }
+            Stop-Server $Root; Set-Location $env:TEMP
+            if (-not $OhneVerknuepfungen) {
+                $m = Join-Path ([Environment]::GetFolderPath('Programs')) 'Lokale KI'; if (Test-Path $m) { Remove-Item -LiteralPath $m -Recurse }
+                foreach ($n in 'KI Chat', 'KI Code') { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) "$n.lnk"; if (Test-Path $l) { Remove-Item -LiteralPath $l } }
+            }
+            Remove-Item -LiteralPath $Root -Recurse -Force; Write-Host 'Entfernt.'
+        }
+        default { 'Befehle: chat, code [-Ordner Pfad], stop, status, hardware, anpassen, update, zurueck, verwaltung, deinstallieren' }
+    }
+} catch {
+    Write-Host ''; Write-Host "Fehler: $($_.Exception.Message)" -ForegroundColor Red
+    if ($Cmd -in 'chat', 'code', 'update' -and [Environment]::UserInteractive -and -not $Rest -and -not [Console]::IsInputRedirected) { $null = Read-Host 'Enter zum Schließen' }
+    exit 1
+}

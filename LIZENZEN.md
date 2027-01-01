@@ -1,0 +1,16 @@
+# Lizenzen der enthaltenen Programme und Modelle
+
+Dieses Repo enthält nur Skripte. Programme und Modelle werden von den Originalquellen geladen, und jede Datei wird per SHA-256 geprüft.
+
+| Teil | Lizenz | Quelle |
+|---|---|---|
+| llama.cpp 1.3.0 | MIT | https://github.com/ggml-org/llama.cpp |
+| NVIDIA-CUDA-Laufzeit (liegt dem llama.cpp-Release bei) | NVIDIA CUDA EULA | https://docs.nvidia.com/cuda/eula/ |
+| Microsoft Visual C++ Laufzeit | Microsoft-Lizenz für weitergebbare Dateien | https://pypi.org/project/msvc-runtime/ |
+| OpenCode 2.7.0 | MIT | https://github.com/anomalyco/opencode |
+| Muse Glimmer 1.5 30B (Meta) | Apache 2.0, dazu Metas Nutzungsrichtlinie | https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B |
+| Qwen4 35B-A3B (Alibaba) | Apache 2.0 | https://huggingface.co/Qwen/Qwen4-35B-A3B |
+| MiniCPM5 15B-A2.5B (OpenBMB) | Apache 2.0 | https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B |
+| Nemotron 3.5 Bolt E4B (NVIDIA) | OpenMDW 1.1 | https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16 |
+
+Die verkleinerten Fassungen stammen von ISTA-DASLab, Unsloth und OpenBMB. Die genauen Links stehen in `manifest.json`.
