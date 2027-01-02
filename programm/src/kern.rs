@@ -149,7 +149,7 @@ pub mod katalog {
     pub fn select<'a>(man: &'a J, hw: &Hardware) -> Option<&'a J> { man.list("profiles").iter().find(|p| fits(p, hw)) }
     pub fn by_id<'a>(man: &'a J, id: &str) -> Option<&'a J> { man.list("profiles").iter().find(|p| p.s("id") == id) }
     pub fn files(p: &J) -> Vec<&J> { let mut l: Vec<&J> = p.list("files").iter().collect(); if p.has("draft") { l.push(&p["draft"]); } l }
-    pub fn programs(man: &J) -> Vec<&J> { man["runtimes"].as_object().into_iter().flatten().flat_map(|(_, r)| r.list("files")).chain([&man["msvc"], &man["agent"]["standard"], &man["agent"]["baseline"]]).collect() }
+    pub fn programs(man: &J) -> Vec<&J> { man["runtimes"].as_object().into_iter().flatten().flat_map(|(_, r)| r.list("files")).chain([&man["msvc"], &man["agent"]["standard"], &man["agent"]["baseline"], &man["desktop"]["app"]]).chain(man["desktop"].list("browser")).collect() }
     pub fn size_gb(p: &J) -> i64 { (files(p).iter().map(|f| f.n("size")).sum::<f64>() / 1e9).round() as i64 }
     pub fn ollama(p: &J) -> Option<J> { let o = p["ollama"].as_object()?; let mut v = p.clone(); let m = v.as_object_mut()?; for (k, x) in o { m.insert(k.clone(), x.clone()); } m.remove("ollama"); Some(v) }
     pub fn runtimes(hw: &Hardware) -> &'static [&'static str] { match hw.main() { None => &["cpu"], Some(g) if g.vendor == "NVIDIA" => &["cuda", "vulkan", "cpu"], _ => &["vulkan", "cpu"] } }

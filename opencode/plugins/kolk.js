@@ -2,6 +2,7 @@
 // Hier bekommt jedes Lesen höchstens den Anteil, der zu diesem PC passt. Den Rest liest der Agent abschnittsweise.
 import fs from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import "../office/office.js";
@@ -90,12 +91,51 @@ function office(ctx, full) {
   ];
 }
 
+// Internet: Kolk.exe ruft die Seiten ab. So gelten Windows-Proxy, Anmeldung und Firmen-Zertifikate ohne eigene Einstellung.
+function web(ctx) {
+  const exe = path.join(path.dirname(config), "..", "..", "..", "Kolk.exe");
+  const ruf = (c, action, was, offset = 0) => ctx.permission.assert({ sessionID: c.sessionID, agent: c.agent, action, resources: [was], source: { type: "tool", messageID: c.messageID, id: c.id }, metadata: action === "webfetch" ? { url: was } : { query: was } }).then(() => new Promise((ok, no) => {
+    const max = Math.floor(JSON.parse(fs.readFileSync(config, "utf8")).tool_output.max_bytes * 0.8);
+    execFile(exe, ["web", action === "webfetch" ? "lesen" : "suchen", was, String(max), String(Math.max(0, Math.floor(offset) || 0))], { windowsHide: true, maxBuffer: 32e6, timeout: 120000 }, (e, out, err) => e ? no(new Error(err || "Die Verbindung hat nicht geklappt.")) : ok({ content: out, metadata: { title: was } }));
+  }));
+  return [
+    { name: "web_suche", options: { codemode: false, permission: "websearch" }, description: "Sucht im Internet und liefert Titel, Adressen und Auszüge. Für aktuelle Versionen, Dokumentation und Fehlermeldungen. Keine vertraulichen Angaben oder Code aus dem Projekt in die Suche schreiben.",
+      input: { type: "object", properties: { frage: { type: "string", description: "Suchbegriffe" } }, required: ["frage"] }, execute: (i, c) => ruf(c, "websearch", String(i.frage)) },
+    { name: "web_lesen", options: { codemode: false, permission: "webfetch" }, description: "Liest eine Internetseite oder eine Adresse auf diesem PC als Text.",
+      input: { type: "object", properties: { url: { type: "string", description: "Adresse mit https://" }, offset: { type: "number", description: "Ab diesem Zeichen weiterlesen" } }, required: ["url"] }, execute: (i, c) => ruf(c, "webfetch", String(i.url), i.offset) },
+  ];
+}
+
+// Der Browser von OpenCode Desktop öffnet Seiten sonst ohne Rückfrage. Hier gilt dieselbe Einstellung wie für web_lesen:
+// einmal je Sitzung und Adresse fragen, auch wenn ein Klick auf eine andere Seite geführt hat. Seiten auf diesem PC sind frei.
+function browser(ctx) {
+  const erlaubt = new Set(), tabs = new Map();
+  return {
+    async vorher(e) {
+      const i = e.input ?? {}; let ziel = typeof i.url === "string" ? i.url.trim() : /^browser_tabs_/.test(e.tool) ? "" : tabs.get(i.tabID) ?? "";
+      if (!ziel || /^(about|data|blob|file):/i.test(ziel)) return;
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(ziel)) ziel = "https://" + ziel;
+      let u; try { u = new URL(ziel); } catch { return; }
+      if (/^(localhost|127(\.\d+){3}|\[::1\])$|\.localhost$/i.test(u.hostname)) return;
+      const key = e.sessionID + " " + u.origin; if (erlaubt.has(key)) return;
+      try { await ctx.permission.assert({ sessionID: e.sessionID, agent: e.agent, action: "webfetch", resources: [u.href], source: { type: "tool", messageID: e.messageID, id: e.id }, metadata: { url: u.href } }); }
+      catch { throw new Error(`Der Nutzer oder die Kolk-Einstellungen erlauben ${u.origin} nicht. Die Seite wurde nicht geöffnet. Nicht noch einmal versuchen, sondern das dem Nutzer so sagen.`); }
+      erlaubt.add(key);
+    },
+    nachher(e) { for (const m of (JSON.stringify(e.result ?? "") ?? "").replaceAll('\\"', '"').matchAll(/"id":"(tab_[\w-]+)","url":"([^"]*)"/g)) tabs.set(m[1], m[2]); },
+  };
+}
+
 export default {
   id: "kolk",
   async setup(ctx) {
     // Ein Dienst bedient alle Projekte. Pfade gelten ab dem Ordner der jeweiligen Sitzung.
     const full = (file) => path.resolve(ctx.location?.directory ?? ".", file);
-    await ctx.tool.hook("execute.before", (event) => {
+    const surfen = browser(ctx);
+    await ctx.tool.hook("execute.before", async (event) => {
+      if (event.tool.startsWith("browser_")) return surfen.vorher(event);
+      // Der eingebaute Abruf kennt weder die Anmeldung am Proxy noch die Firmen-Zertifikate.
+      if (event.tool === "webfetch" && typeof event.input?.url === "string") { event.tool = "web_lesen"; event.input = { url: event.input.url }; return; }
       if (!event.input || typeof event.input.path !== "string") return;
       // write und edit würden eine Office-Datei zu reinem Text machen und damit zerstören.
       if (["docx", "xlsx", "pptx"].includes(KolkOffice.kind(event.input.path))) {
@@ -115,9 +155,10 @@ export default {
       } catch {}
       event.input = { ...event.input, limit: Math.min(event.input.limit || 2000, fit) };
     });
-    await ctx.tool.transform((tools) => office(ctx, full).forEach((t) => tools.add(t)));
+    await ctx.tool.transform((tools) => { for (const t of [...office(ctx, full), ...web(ctx)]) tools.add(t); });
     // Fehlt ein Teil der Datei, sagt es dieser Hinweis deutlich. Sonst halten kleine Modelle den Anfang für die ganze Datei.
     await ctx.tool.hook("execute.after", (event) => {
+      if (event.tool.startsWith("browser_")) return surfen.nachher(event);
       if (event.tool !== "read" || event.status !== "completed" || !event.input?.limit || !event.input.path) return;
       try {
         const total = fs.readFileSync(full(event.input.path), "utf8").replace(/\n$/, "").split("\n").length;

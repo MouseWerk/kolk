@@ -38,6 +38,13 @@ pub mod proxy {
         if !own.is_empty() { return if own.starts_with("socks") { vec![] } else if own.contains('@') { v(&["--proxy-anyauth"]) } else { v(&["--proxy-anyauth", "--proxy-user", ":"]) }; }
         match windows(url) { None => vec![], Some(p) => v(&["--proxy", &p, "--proxy-anyauth", "--proxy-user", ":"]) }
     }
+    /// Proxy-Angaben für Programme, die Kolk Code startet: npm, pip, git und andere lesen sie aus der Umgebung. Der zweite Wert sind Adressen ohne Proxy.
+    pub fn for_tools() -> (String, Vec<String>) {
+        let own = Some(own()).filter(|x| !x.is_empty()).unwrap_or_else(|| env("ALL_PROXY")); let p = if own.is_empty() { windows("https://registry.npmjs.org/").unwrap_or_default() } else { own }; if p.is_empty() { return (p, vec![]); }
+        let mut c = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default(); let mut no = vec![]; if unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut c) }.is_ok() { take(c.lpszAutoConfigUrl); take(c.lpszProxy); no = no_proxy(&take(c.lpszProxyBypass)); } let d = env("USERDNSDOMAIN").to_lowercase(); if !d.is_empty() { no.push(format!(".{d}")); } (p, no)
+    }
+    /// Aus der Windows-Ausnahmeliste wird die Schreibweise von NO_PROXY: "*.firma.de" heißt dort ".firma.de".
+    pub fn no_proxy(list: &str) -> Vec<String> { list.split([';', ' ']).map(|p| p.trim().rsplit("://").next().unwrap_or("").trim_start_matches('*').to_lowercase()).filter(|p| !p.is_empty() && !p.contains(['*', '<', ','])).collect() }
     pub fn hide(s: &str) -> String { match s.split_once("://") { Some((a, b)) => { let end = b.find('/').unwrap_or(b.len()); match b[..end].rfind('@') { Some(i) => format!("{a}://{}", &b[i + 1..]), None => s.into() } } None => s.into() } }
     pub fn set(text: &str) -> Res<()> {
         let t = text.trim(); if t.is_empty() { return Ok(()); } let t = if t.contains("://") { t.to_string() } else { format!("http://{t}") }; let (scheme, rest) = t.split_once("://").unwrap(); let host = rest.trim_end_matches('/').rsplit('@').next().unwrap_or(""); let port = if host.ends_with(']') { None } else { host.rsplit_once(':').map(|x| x.1) };
@@ -49,12 +56,12 @@ pub mod proxy {
     pub fn restore(root: &Path) { if own().is_empty() { let _ = set(&read_trim(&root.join(r"state\proxy.txt"))); } }
 }
 
-fn hint(code: i32, detail: &str) -> String {
+pub fn hint(code: i32, detail: &str) -> String {
     if detail.split(|c: char| !c.is_ascii_digit()).any(|x| x == "407") { return "Der Firmen-Proxy verlangt eine Anmeldung und lehnt das Windows-Konto ab. Trage ihn im Feld „Proxy“ so ein: http://name:passwort@proxy.firma.de:8080".into(); }
     match code { 5 => "Der eingetragene Proxy wurde nicht gefunden.", 6 => "Die Adresse wurde nicht gefunden. Kein Internet, gesperrt, oder es fehlt ein Proxy.", 7 => "Keine Verbindung zum Server oder Proxy.", 28 => "Zeitüberschreitung. Gesperrt, oder es fehlt ein Proxy.", 35 | 60 => "Die gesicherte Verbindung wurde abgelehnt. Prüft die Firma HTTPS, muss ihr Zertifikat in Windows installiert sein.", _ => detail.trim() }.into()
 }
 fn len(p: &Path) -> u64 { fs::metadata(p).map(|m| m.len()).unwrap_or(0) }
-fn temp(ext: &str) -> PathBuf { use std::sync::atomic::*; static N: AtomicU32 = AtomicU32::new(0); std::env::temp_dir().join(format!("kolk-{}-{}.{ext}", std::process::id(), N.fetch_add(1, Ordering::SeqCst))) }
+pub fn temp(ext: &str) -> PathBuf { use std::sync::atomic::*; static N: AtomicU32 = AtomicU32::new(0); std::env::temp_dir().join(format!("kolk-{}-{}.{ext}", std::process::id(), N.fetch_add(1, Ordering::SeqCst))) }
 pub fn get(url: &str, dest: &Path, size: u64, label: &str) -> Res<()> {
     let (curl, err) = (system32("curl.exe"), temp("txt")); if !curl.exists() { return fail("curl.exe fehlt (Windows 10 Version 1803 oder neuer nötig)."); }
     struct Weg(PathBuf); impl Drop for Weg { fn drop(&mut self) { del(&self.0) } } let _weg = Weg(err.clone()); let (mut why, mut code) = (String::new(), 0);
@@ -166,5 +173,17 @@ pub fn unzip(zip: &Path, dir: &Path, only: &[&str], text: &str) -> Res<()> {
         let mut e = z.by_index(i)?; if e.is_dir() { continue; } let Some(rel) = e.enclosed_name() else { return fail("Unsicherer Pfad im Archiv.") };
         let t = if only.is_empty() { dir.join(rel) } else { let n = rel.file_name().unwrap().to_string_lossy().to_string(); if !only.contains(&n.as_str()) { continue; } dir.join(n) }; fs::create_dir_all(t.parent().unwrap())?; let mut o = File::create(&t)?;
         loop { let n = e.read(&mut buf)?; if n == 0 { break; } o.write_all(&buf[..n])?; done += n as u64; progress(text, (100.0 * done as f64 / all).min(100.0), None)?; }
+    } Ok(())
+}
+/// Entpackt ein .tar.zst, das in der Datei bei ab beginnt. So steckt auch das Programm in der Setup-Datei von OpenCode Desktop.
+pub fn untar(src: &Path, ab: u64, dir: &Path, ohne: &[&str], text: &str) -> Res<()> {
+    let all = len(src).saturating_sub(ab).max(1); let pos = std::rc::Rc::new(std::cell::Cell::new(0u64));
+    struct Zaehlt<R>(R, std::rc::Rc<std::cell::Cell<u64>>); impl<R: Read> Read for Zaehlt<R> { fn read(&mut self, b: &mut [u8]) -> io::Result<usize> { let n = self.0.read(b)?; self.1.set(self.1.get() + n as u64); Ok(n) } }
+    let teil = Slice { f: File::open(src)?, start: ab, len: all, pos: 0 }; let z = ruzstd::decoding::StreamingDecoder::new(io::BufReader::with_capacity(1 << 20, Zaehlt(teil, pos.clone()))).map_err(|e| Err::Msg(format!("Das Archiv ist nicht lesbar: {e}")))?;
+    let mut t = tar::Archive::new(z); let mut buf = vec![0u8; 1 << 20];
+    for e in t.entries()? {
+        let mut e = e?; if !e.header().entry_type().is_file() { continue; } let rel = e.path()?.into_owned(); if !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) { return fail("Unsicherer Pfad im Archiv."); }
+        if ohne.iter().any(|o| rel == Path::new(o)) { continue; } let t = dir.join(rel); fs::create_dir_all(t.parent().unwrap())?; let mut o = File::create(&t)?;
+        loop { let n = e.read(&mut buf)?; if n == 0 { break; } o.write_all(&buf[..n])?; progress(text, (100.0 * pos.get() as f64 / all as f64).min(100.0), None)?; }
     } Ok(())
 }

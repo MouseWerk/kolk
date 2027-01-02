@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/kolk.svg" width="96" alt=""></p>
 <h1 align="center">Kolk</h1>
-<p align="center"><b>KI-Chat und Coding-Agent, die nur auf deinem Windows-PC laufen.</b><br>Ohne Cloud, ohne Admin-Rechte, auf Wunsch ganz ohne Internet.</p>
+<p align="center"><b>KI-Chat und Coding-Agent mit einem Modell, das auf deinem Windows-PC läuft.</b><br>Ohne Konto, ohne Admin-Rechte, auf Wunsch ganz ohne Internet.</p>
 <p align="center">
 <a href="https://github.com/MouseWerk/kolk/releases/latest"><img src="https://img.shields.io/github/v/release/MouseWerk/kolk?label=Version&color=00406e" alt="Aktuelle Version"></a>
 <a href="https://github.com/MouseWerk/kolk/actions/workflows/pruefen.yml"><img src="https://img.shields.io/github/actions/workflow/status/MouseWerk/kolk/pruefen.yml?branch=main&label=Tests&color=00406e" alt="Teststatus"></a>
@@ -12,12 +12,13 @@
 ## Was du bekommst
 
 - **Chat:** Fragen stellen und Texte schreiben, in einem eigenen Fenster, mit dem Modell auf deinem PC.
-- **Code:** ein Coding-Agent ähnlich wie Claude Code. Er arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor jeder Änderung fragt er, solange du nichts anderes einstellst. Dahinter steckt [OpenCode](https://github.com/anomalyco/opencode).
+- **Code:** ein Coding-Agent ähnlich wie Claude Code. Er arbeitet direkt in deinem Projektordner, ändert Dateien, führt Befehle aus und kann mit Git umgehen. Vor jeder Änderung fragt er, solange du nichts anderes einstellst. Er läuft in [OpenCode Desktop](https://github.com/anomalyco/opencode), das Kolk mitinstalliert und mit deinem Modell verbindet.
+- **Browser und Vorschau:** Der Agent öffnet Webseiten und deine eigene App, klickt und liest mit. Neben dem Chat siehst du Webseiten, Bilder, PDF, Code und Office-Dateien.
 - **Automatische Einstellung:** Kolk erkennt Grafikkarte und Speicher, wählt das passende Modell und stellt die Kontextgröße so ein, dass der Speicher reicht.
 
 ![Kolk mit Seitenleiste, rechts der Chat](docs/chat.png)
 
-![Der Agent schlägt eine Änderung vor und wartet auf dein Ja](docs/ki-code.png)
+![OpenCode Desktop mit dem lokalen Modell, rechts der Browser](docs/code.png)
 
 Kolk ist ein normales Windows-Programm in einer einzigen Datei, geschrieben in Rust. Das Fenster nutzt WebView2, das bei Windows 11 dabei ist. Fehlt es, öffnet sich dieselbe Oberfläche im Browser.
 
@@ -38,11 +39,11 @@ Grenzen: PDF nur lesen, eingescannte Seiten ohne Text gar nicht. Die alten Forma
 ## Installieren
 
 1. **[Kolk-Setup.exe herunterladen](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup.exe)** und doppelklicken.
-2. Auf **Jetzt installieren** klicken und warten. Kolk hat das passende Modell schon ausgewählt, je nach PC werden 5 bis 37 GB geladen. Modell, Ordner und Proxy kannst du vorher ändern.
+2. Auf **Jetzt installieren** klicken und warten. Kolk hat das passende Modell schon ausgewählt, je nach PC werden 5 bis 37 GB geladen. Modell, Ordner und Proxy kannst du vorher ändern und OpenCode Desktop (325 MB) abwählen.
 
 Beim ersten Start kann Windows „Der Computer wurde durch Windows geschützt“ melden, weil die Datei nicht digital signiert ist. Dann auf **Weitere Informationen** und **Trotzdem ausführen** klicken. Ob die Datei echt ist, zeigt der Vergleich mit `Pruefsummen.txt` beim Release.
 
-Danach liegt **Kolk** auf dem Desktop. Chat, Code, Projekte und Einstellungen stecken in einem Fenster. Oben links wechselst du zwischen **Chat** und **Code**. Darunter stehen deine Chats nach Datum und deine Aufgaben nach Projekt, mit Suche. Kolk Code startet ohne Rückfrage im letzten Projekt, beim ersten Mal in `Dokumente\Kolk`. Einen anderen Ordner wählst du unter dem Eingabefeld oder ziehst ihn ins Fenster. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
+Danach liegt **Kolk** auf dem Desktop. Chat, Projekte und Einstellungen stecken in einem Fenster, eine Aufgabe in Code öffnet OpenCode Desktop dazu. Oben links wechselst du zwischen **Chat** und **Code**. Darunter stehen deine Chats nach Datum und deine Aufgaben nach Projekt, mit Suche. Kolk Code startet ohne Rückfrage im letzten Projekt, beim ersten Mal in `Dokumente\Kolk`. Einen anderen Ordner wählst du unter dem Eingabefeld oder ziehst ihn ins Fenster. Alles landet in `%LOCALAPPDATA%\Kolk`, einen anderen Ordner kannst du beim Einrichten wählen.
 
 Du brauchst Windows 10 (ab 1803) oder 11 auf einem x64-PC mit mindestens 8 GB RAM. ARM-Laptops gehen noch nicht.
 
@@ -52,7 +53,7 @@ Die Modelle kommen von Hugging Face. Ist das gesperrt, nimmt der Installer von s
 
 Lege diese Dateien zusammen in einen Ordner oder auf einen USB-Stick und starte am Ziel-PC `Kolk-Setup-Offline.exe`:
 
-1. [Kolk-Setup-Offline.exe](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup-Offline.exe) (1 GB, alle Programme sind drin)
+1. [Kolk-Setup-Offline.exe](https://github.com/MouseWerk/kolk/releases/latest/download/Kolk-Setup-Offline.exe) (1,3 GB, alle Programme sind drin)
 2. alle Teile **eines** Modells aus den [Modelldateien](https://github.com/MouseWerk/kolk/releases/tag/modelle):
 
 | Ziel-PC | Dateien | Größe |
@@ -113,20 +114,22 @@ Kolk stellt alles selbst ein. Wer möchte, ändert es unter **Einstellungen**, u
 
 | Bereich | Was du einstellen kannst |
 |---|---|
-| Allgemein | Lichtschein, Bewegung, Schriftgröße, Startbereich, KI gleich mitladen, Speicher beim Schließen freigeben, eigene Anweisung an die KI |
+| Allgemein | Links in Kolk oder im normalen Browser öffnen, Browserdaten löschen, Lichtschein, Bewegung, Schriftgröße, Startbereich, KI gleich mitladen, Speicher beim Schließen freigeben, eigene Anweisung an die KI |
 | Modelle, für jedes Modell getrennt | Gedächtnis (Kontext), Antwortstil, wie lange es im Speicher bleibt, Platz für andere Programme, nur Prozessor, Prozessorlast, Turbo-Modell, eigene Anweisung |
-| Kolk Code | ob er Dateien mit Rückfrage, ohne Rückfrage oder nie ändert, und ob er Befehle ausführen darf |
+| Kolk Code | OpenCode Desktop oder Kolk-Fenster, Internet mit Rückfrage, ohne oder nie, ob er Dateien mit Rückfrage, ohne Rückfrage oder nie ändert, und ob er Befehle ausführen darf |
 | Programm | Updates, Änderungen dieser Version, Intro, vorherige Version, Protokolle |
 
 Vor Befehlen fragt Kolk Code, außer bei `git status`, `git diff` und `git log`. Reicht der Speicher für ein selbst gewähltes Gedächtnis nicht, geht Kolk schrittweise herunter.
 
 ## OpenCode ist fertig eingerichtet
 
-Fenster und Terminal nutzen dieselben Einstellungen. Sie gelten nur für Kolk, ein anderes OpenCode auf dem PC bleibt unberührt.
+App, Kolk-Fenster und Terminal nutzen dieselben Einstellungen. Sie gelten nur für Kolk, ein anderes OpenCode auf dem PC bleibt unberührt.
+
+- OpenCode Desktop ist das unveränderte Original. Kolk startet es mit eigenem Datenordner, eigenen Farben und dem lokalen Modell und schließt es zusammen mit sich. Lässt die Firma es nicht starten, läuft Code im Kolk-Fenster.
 
 - Nur das lokale Modell, mit der echten Kontextgröße dieses PCs. Lange Antwortzeiten brechen nicht ab, auch ohne Grafikkarte.
 - Nichts läuft nebenbei, was das Modell bremst: keine automatischen Titel, keine Zusammenfassung im Hintergrund. Helfer-Agenten gibt es erst ab 65.536 Token Kontext.
-- Dunkelblaues Aussehen. Im Fenster änderst du es in den Einstellungen, im Terminal mit `/themes`.
+- Dunkelblaues Aussehen. In der App und im Fenster änderst du es in den Einstellungen, im Terminal mit `/themes`.
 - Deutsche Befehle: `/pruefen` (Änderungen auf Fehler prüfen), `/testen`, `/erklaeren` und `/commit`.
 
 ## Updates
@@ -138,7 +141,9 @@ Jeden Montag sucht eine GitHub Action nach neuen Versionen von llama.cpp und Ope
 ## Datenschutz
 
 - Der Server ist nur auf diesem PC erreichbar (`127.0.0.1`). Kolk Code ist zusätzlich mit einem Zufallspasswort geschützt, das bei jedem Start neu ist.
-- In OpenCode sind alle Cloud-Anbieter, Websuche, Webabruf und automatische Updates abgeschaltet.
+- Das Modell rechnet nur auf diesem PC. Cloud-Anbieter und automatische Updates sind in OpenCode abgeschaltet.
+- Kolk Code kann im Internet suchen und Seiten öffnen. Vorher fragt es, je Aufgabe und Webseite einmal. Die Suche läuft über [Exa](https://exa.ai), dorthin gehen die Suchbegriffe, nicht deine Dateien. Unter **Einstellungen > Kolk Code** schaltest du beides ab.
+- Befehle, denen du zustimmst, können selbst ins Internet gehen, zum Beispiel `npm install`.
 - Der Agent kann Befehle mit deinen Rechten ausführen, wenn du zustimmst. Lies sie vorher.
 
 ## In der Firma
@@ -152,7 +157,8 @@ Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auc
 - **Eigener Proxy:** beim Installieren unter **Modell, Ordner oder Proxy anpassen** eintragen, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
 - **Mit Name und Passwort:** `http://name:passwort@proxy.firma.de:8080`. Gespeichert wird nur die Adresse, nie das Passwort. Sonderzeichen im Passwort musst du als `%40` und so weiter schreiben.
 - **Geprüftes HTTPS:** Firmen-Zertifikate kommen aus dem Windows-Speicher.
-- Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC und brauchen keinen Proxy.
+- Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC. Suche, Webabruf und Befehle wie `npm`, `pip` und `git` nehmen denselben Proxy.
+- Die Browser in Kolk und OpenCode Desktop nehmen den Proxy aus Windows. Ein Proxy, der nur in Kolk eingetragen ist, gilt für den Browser von OpenCode Desktop nicht.
 
 ## Befehle und Deinstallation
 
@@ -160,13 +166,13 @@ Entfernen kannst du Kolk wie jedes Programm unter **Windows-Einstellungen > Apps
 
 `Kolk.exe` in `%LOCALAPPDATA%\Kolk` versteht auch die Befehle `chat`, `code`, `terminal`, `stop` und `deinstallieren`. **Kolk Code im Terminal** steht im Startmenü. Protokolle liegen in `logs`.
 
-Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, auf Wunsch mit `-Modell bolt` und `-Root "D:\Kolk"`. Das Protokoll liegt in `%TEMP%\Kolk-Setup.log`.
+Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, auf Wunsch mit `-Modell bolt` und `-Root "D:\Kolk"`. `-OhneDesktop` lässt OpenCode Desktop weg. Das Protokoll liegt in `%TEMP%\Kolk-Setup.log`.
 
 ## Mitarbeiten
 
 Kolk ist in Rust geschrieben, der Code liegt in `programm`, die Oberfläche in `programm/ui/kolk.html`. `python tools/bauen.py` baut die Setup-Datei, mit `--offline` auch die große. Du brauchst dafür Python, [Rust](https://rustup.rs) und die kostenlosen Visual Studio Build Tools. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
 
-Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation. `tests/installer.mjs` und `tests/fenster.mjs` klicken sich durch das echte Fenster.
+Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation. `tests/installer.mjs` und `tests/fenster.mjs` klicken sich durch das echte Fenster, `tests/desktop.mjs` prüft das Zusammenspiel mit OpenCode Desktop.
 
 Fehler gefunden? [Issue öffnen](https://github.com/MouseWerk/kolk/issues), am besten mit Grafikkarte, RAM und dem Inhalt von `logs\server.log`.
 

@@ -18,7 +18,7 @@ def entry(a):
     return {"name": a["name"], "size": a["size"], "sha256": a["digest"][7:], "url": a["browser_download_url"]}
 
 m = json.load(open("manifest.json", encoding="utf8"))
-notes = []
+notes, todo = [], ""
 rel, files = assets("ggml-org/llama.cpp", "latest")
 build = get(files["nightly-tag.txt"]["browser_download_url"]).decode().strip()
 if not re.fullmatch(r"b\d+", build):
@@ -39,6 +39,8 @@ if ver != m["agent"]["version"]:
     for k, n, d in (("standard", "opencode-windows-x64.zip", ""), ("baseline", "opencode-windows-x64-baseline.zip", "-baseline")):
         m["agent"][k] = {"dir": f"opencode-{ver}{d}", **entry(f[n])}
     notes.append("OpenCode " + ver)
+    if ver != m["desktop"]["version"]:
+        todo = f"**Von Hand:** OpenCode Desktop steht noch auf {m['desktop']['version']}. In manifest.json Datei, Prüfsumme und `ab` (Beginn des zstd-Archivs in der Setup-Datei) auf {ver} setzen, den Browser ebenso, dann `node tests/desktop.mjs` laufen lassen.\n\n"
 new = []
 since = (datetime.date.today() - datetime.timedelta(days=45)).isoformat()
 for org in ("Qwen", "meta-models", "mistralai", "google", "openai", "openbmb", "nvidia"):
@@ -50,7 +52,7 @@ if notes:
     m["version"] = f"{x}.{y}.{int(z) + 1}"
     m["neu"] = [{"titel": "Neue Programmversionen", "text": ", ".join(notes) + "."}]
     open("manifest.json", "w", encoding="utf8", newline="\n").write(json.dumps(m, ensure_ascii=False, indent=2) + "\n")
-body = ("Neue Programmversionen: " + ", ".join(notes) + "\n\n" if notes else "") + "Neue Modelle der letzten 45 Tage zur Prüfung:\n" + "\n".join(new)
+body = ("Neue Programmversionen: " + ", ".join(notes) + "\n\n" if notes else "") + todo + "Neue Modelle der letzten 45 Tage zur Prüfung:\n" + "\n".join(new)
 open("bericht.md", "w", encoding="utf8").write(body)
 print(body)
 if os.environ.get("GITHUB_OUTPUT"):

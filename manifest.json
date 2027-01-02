@@ -1,19 +1,22 @@
 {
   "schema": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "neu": [
     {
-      "titel": "Neues Aussehen",
-      "text": "Die ganze App hat jetzt den Look des Installers: Lichtschein, Glasflächen und leuchtende Knöpfe, auch in Chat und Code."
-    },
-    {"titel": "Viel mehr Einstellungen", "text": "Gedächtnis, Antwortstil, Speicher und eigene Anweisungen für jedes Modell. Dazu Aussehen, Start und Rechte von Kolk Code."},
-    {
-      "titel": "Aufgaben direkt starten",
-      "text": "Auf der Startseite tippen, Projekt wählen, Enter. Chats heißen nach ihrer ersten Frage."
+      "titel": "OpenCode Desktop ist dabei",
+      "text": "Aufgaben in Code öffnen sich jetzt in OpenCode Desktop, fertig verbunden mit deinem lokalen Modell. Mit Browser, Vorschau und Terminal."
     },
     {
-      "titel": "Intro und Änderungen",
-      "text": "Nach jedem Update siehst du hier, was neu ist. Das Intro findest du in den Einstellungen."
+      "titel": "Browser und Vorschau neben dem Chat",
+      "text": "Der Knopf oben rechts zeigt Webseiten, Bilder, PDF, Code und Office-Dateien direkt in Kolk."
+    },
+    {
+      "titel": "Code nutzt das Internet",
+      "text": "Kolk Code sucht im Netz, liest Dokumentation und installiert Pakete, auch über den Firmen-Proxy. Vor fremden Seiten fragt es dich."
+    },
+    {
+      "titel": "Das Modell bleibt lokal",
+      "text": "Ohne Internet läuft alles weiter, nur Suche und Webseiten fehlen dann. Abschalten kannst du sie in den Einstellungen."
     }
   ],
   "repo": "MouseWerk/kolk",
@@ -87,6 +90,33 @@
       "sha256": "1f908035437f885563af1c1613b9f23d6bb88b10ce758acf3b1bc6666700b469",
       "url": "https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-windows-x64-baseline.zip"
     }
+  },
+  "desktop": {
+    "title": "OpenCode Desktop 2.7.0",
+    "version": "2.7.0",
+    "dir": "opencode-desktop-2.7.0",
+    "app": {
+      "name": "opencode-desktop-2.7.0-win-x64.exe",
+      "size": 170144136,
+      "sha256": "ba880e36b44b92181ad9f9fcc6a0d6e0899c2f28fe4d5dcaad211f692cee22a6",
+      "ab": 787106,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-desktop-win-x64.exe"
+    },
+    "browserVersion": "158.0.7.77",
+    "browser": [
+      {
+        "name": "OpenCode-Browser-Engine-158.0.7.77-windows-x64.tar.zst",
+        "size": 150866007,
+        "sha256": "c2178ccaf5b42787f4adf5d18041f040efa19e49fcde9e6a33b27919389c0f1f",
+        "url": "https://opencode.ai/files/bin/latest-158.0.7-77-52467006000-1/OpenCode-Browser-Engine-158.0.7.77-windows-x64.tar.zst"
+      },
+      {
+        "name": "OpenCode-Browser-Engine-Wrapper-158.0.7.77-windows-x64.tar.zst",
+        "size": 4040853,
+        "sha256": "19cacc65cd962fdf489d07e9be1055a47049ed66ea941aebeea3de13d852ce6f",
+        "url": "https://opencode.ai/files/bin/latest-158.0.7-77-52467006000-1/OpenCode-Browser-Engine-Wrapper-158.0.7.77-windows-x64.tar.zst"
+      }
+    ]
   },
   "profiles": [
     {

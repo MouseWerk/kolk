@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kolk",
+  "id": "kolk-app",
+  "light": {
+    "palette": { "neutral": "#f3f8fc", "ink": "#00294a", "primary": "#0a6db3", "accent": "#a86400", "success": "#1b7f9c", "warning": "#a86400", "error": "#c2452d", "info": "#2b7fb8", "diffAdd": "#1b7f9c", "diffDelete": "#c2452d" },
+    "overrides": { "syntax-comment": "#5f7d93", "syntax-keyword": "#0a6db3", "syntax-string": "#1b7f9c", "syntax-primitive": "#6a5cc0", "syntax-constant": "#a86400" }
+  },
+  "dark": {
+    "palette": { "neutral": "#001d33", "ink": "#f2f7fb", "primary": "#7cc4f5", "accent": "#ffc46b", "success": "#6ccbe0", "warning": "#ffc46b", "error": "#ff9c86", "info": "#9ad3fa", "diffAdd": "#6ccbe0", "diffDelete": "#ff9c86" },
+    "overrides": { "syntax-comment": "#7fa3bd", "syntax-keyword": "#7cc4f5", "syntax-string": "#6ccbe0", "syntax-primitive": "#a99df2", "syntax-constant": "#ffc46b" }
+  }
+}

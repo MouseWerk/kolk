@@ -46,7 +46,7 @@ def licenses():
 
 
 def offline(setup, out):
-    files = [f for r in m["runtimes"].values() for f in r["files"]] + [m["msvc"], m["agent"]["standard"], m["agent"]["baseline"]]
+    files = [f for r in m["runtimes"].values() for f in r["files"]] + [m["msvc"], m["agent"]["standard"], m["agent"]["baseline"], m["desktop"]["app"], *m["desktop"]["browser"]]
     with open(out, "wb") as o, tempfile.TemporaryFile() as t:
         with zipfile.ZipFile(t, "w", zipfile.ZIP_STORED) as z:
             for f in files:

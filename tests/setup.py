@@ -40,6 +40,8 @@ r = json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
 check("Modell antwortet", r["usage"]["completion_tokens"] > 0, r["choices"][0]["message"]["content"].strip())
 check("Kolk.exe ohne Anhang", app.stat().st_size < 5e6, f"{app.stat().st_size / 1e6:.1f} MB")
 check("OpenCode-Erweiterung installiert", len(list((root / "app").rglob("opencode/plugins/kolk.js"))) == 1)
+desk = root / "agent" / json.load(open(pathlib.Path(__file__).parent.parent / "manifest.json", encoding="utf8"))["desktop"]["dir"] / "opencode-desktop.exe"; eng = list((root / "agent-daten/desktop/state").rglob("opencode-browser-engine.exe"))
+check("OpenCode Desktop mit Browser installiert", desk.exists() and len(eng) == 1 and not (desk.parent / "opencode-cli.exe").exists() and not list((root / "cache").glob("opencode-desktop*")))
 check("keine Skripte installiert", not list((root / "app").rglob("*.ps1")) and not list(root.glob("*.cmd")))
 check("Eintrag in den Windows-Apps", os.path.samefile(entry() or ".", root)) if not links else None
 subprocess.run([app, "stop"], stdin=subprocess.DEVNULL)
