@@ -45,12 +45,19 @@ pub mod proxy {
     }
     /// Aus der Windows-Ausnahmeliste wird die Schreibweise von NO_PROXY: "*.firma.de" heißt dort ".firma.de".
     pub fn no_proxy(list: &str) -> Vec<String> { list.split([';', ' ']).map(|p| p.trim().rsplit("://").next().unwrap_or("").trim_start_matches('*').to_lowercase()).filter(|p| !p.is_empty() && !p.contains(['*', '<', ','])).collect() }
+    /// Der eigene Proxy in der Schreibweise von Chromium, ohne Name und Passwort. Leer heißt: wie in Windows eingestellt. Dazu die Ausnahmen.
+    pub fn for_browser() -> (String, String) {
+        let p = own(); let p = match p.split_once("://") { Some((a, r)) => format!("{}://{}", if a.starts_with("socks") { "socks5" } else { a }, r.rsplit('@').next().unwrap_or(r)), None => p.rsplit('@').next().unwrap_or("").to_string() };
+        let p = p.trim_end_matches('/').to_string(); if p.is_empty() || p.contains([' ', '"']) { return Default::default(); } let mut aus = vec!["<local>".to_string()]; aus.extend(for_tools().1.into_iter().filter(|x| !x.contains([' ', '"', ';']))); (p, aus.join(";"))
+    }
     pub fn hide(s: &str) -> String { match s.split_once("://") { Some((a, b)) => { let end = b.find('/').unwrap_or(b.len()); match b[..end].rfind('@') { Some(i) => format!("{a}://{}", &b[i + 1..]), None => s.into() } } None => s.into() } }
     pub fn set(text: &str) -> Res<()> {
         let t = text.trim(); if t.is_empty() { return Ok(()); } let t = if t.contains("://") { t.to_string() } else { format!("http://{t}") }; let (scheme, rest) = t.split_once("://").unwrap(); let host = rest.trim_end_matches('/').rsplit('@').next().unwrap_or(""); let port = if host.ends_with(']') { None } else { host.rsplit_once(':').map(|x| x.1) };
         if t.contains(char::is_whitespace) || t.contains('"') || host.is_empty() || host.starts_with(':') || host.contains('/') || port.is_some_and(|p| p.parse::<u16>().is_err()) || !["http", "https", "socks4", "socks4a", "socks5", "socks5h"].contains(&scheme.to_lowercase().as_str()) { return fail("Der Proxy muss so aussehen: proxy.firma.de:8080"); }
         unsafe { std::env::set_var("HTTPS_PROXY", t.trim_end_matches('/')) }; Ok(())
     }
+    /// Ändert den Proxy im laufenden Programm. Leer heißt wieder: wie in Windows. Bei einem Fehler bleibt der alte.
+    pub fn change(root: &Path, text: &str) -> Res<()> { let alt = own(); clear(); if let Err(e) = set(text) { let _ = set(&alt); return Err(e); } if own().is_empty() { del(&root.join(r"state\proxy.txt")); } else { save(root); } Ok(()) }
     // Gemerkt wird nur die Adresse, nie ein Passwort.
     pub fn save(root: &Path) { if !own().is_empty() { let _ = write(&root.join(r"state\proxy.txt"), &hide(&own())); } }
     pub fn restore(root: &Path) { if own().is_empty() { let _ = set(&read_trim(&root.join(r"state\proxy.txt"))); } }

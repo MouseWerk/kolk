@@ -117,7 +117,7 @@ Kolk stellt alles selbst ein. Wer möchte, ändert es unter **Einstellungen**, u
 | Allgemein | Links in Kolk oder im normalen Browser öffnen, Browserdaten löschen, Lichtschein, Bewegung, Schriftgröße, Startbereich, KI gleich mitladen, Speicher beim Schließen freigeben, eigene Anweisung an die KI |
 | Modelle, für jedes Modell getrennt | Gedächtnis (Kontext), Antwortstil, wie lange es im Speicher bleibt, Platz für andere Programme, nur Prozessor, Prozessorlast, Turbo-Modell, eigene Anweisung |
 | Kolk Code | OpenCode Desktop oder Kolk-Fenster, Internet mit Rückfrage, ohne oder nie, ob er Dateien mit Rückfrage, ohne Rückfrage oder nie ändert, und ob er Befehle ausführen darf |
-| Programm | Updates, Änderungen dieser Version, Intro, vorherige Version, Protokolle |
+| Programm | Firmen-Proxy, Updates, Änderungen dieser Version, Intro, vorherige Version, Protokolle |
 
 Vor Befehlen fragt Kolk Code, außer bei `git status`, `git diff` und `git log`. Reicht der Speicher für ein selbst gewähltes Gedächtnis nicht, geht Kolk schrittweise herunter.
 
@@ -154,11 +154,11 @@ Keine Admin-Rechte zu brauchen heißt nicht, dass alles erlaubt ist. Manche Firm
 
 Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auch bei automatischer Konfiguration (PAC), und meldet sich mit deinem Windows-Konto an.
 
-- **Eigener Proxy:** beim Installieren unter **Modell, Ordner oder Proxy anpassen** eintragen, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
+- **Eigener Proxy:** beim Installieren unter **Modell, Ordner oder Proxy anpassen** eintragen oder später unter **Einstellungen > Programm**, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
 - **Mit Name und Passwort:** `http://name:passwort@proxy.firma.de:8080`. Gespeichert wird nur die Adresse, nie das Passwort. Sonderzeichen im Passwort musst du als `%40` und so weiter schreiben.
 - **Geprüftes HTTPS:** Firmen-Zertifikate kommen aus dem Windows-Speicher.
 - Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC. Suche, Webabruf und Befehle wie `npm`, `pip` und `git` nehmen denselben Proxy.
-- Die Browser in Kolk und OpenCode Desktop nehmen den Proxy aus Windows. Ein Proxy, der nur in Kolk eingetragen ist, gilt für den Browser von OpenCode Desktop nicht.
+- Die Browser in Kolk und OpenCode Desktop nehmen ihn ebenfalls, sonst den aus Windows. Mit einem Proxy, der Name und Passwort verlangt, sind diese Browser noch nicht getestet.
 
 ## Befehle und Deinstallation
 

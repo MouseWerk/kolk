@@ -108,6 +108,11 @@ function web(ctx) {
 
 // Der Browser von OpenCode Desktop öffnet Seiten sonst ohne Rückfrage. Hier gilt dieselbe Einstellung wie für web_lesen:
 // einmal je Sitzung und Adresse fragen, auch wenn ein Klick auf eine andere Seite geführt hat. Seiten auf diesem PC sind frei.
+const FRAGEN = {
+  webfetch: "Darf die KI diese Internetseite öffnen?", websearch: "Darf die KI danach im Internet suchen? Die Suchbegriffe gehen an Exa.",
+  shell: "Darf die KI diesen Befehl auf deinem PC ausführen?", edit: "Darf die KI das ändern?", read: "Darf die KI das lesen?",
+  external_directory: "Das liegt außerhalb des Projektordners. Darf die KI darauf zugreifen?", skill: "Darf die KI diese Anleitung laden?", subagent: "Darf die KI einen Helfer starten?",
+};
 function browser(ctx) {
   const erlaubt = new Set(), tabs = new Map();
   return {
@@ -132,6 +137,8 @@ export default {
     // Ein Dienst bedient alle Projekte. Pfade gelten ab dem Ordner der jeweiligen Sitzung.
     const full = (file) => path.resolve(ctx.location?.directory ?? ".", file);
     const surfen = browser(ctx);
+    // OpenCode Desktop zeigt manche Fragen nur auf Englisch. Der Zusatz erklärt sie, an der Entscheidung ändert er nichts.
+    await ctx.permission.hook("evaluate", (e) => { if (e.effect === "ask" && FRAGEN[e.action]) e.message ??= FRAGEN[e.action]; });
     await ctx.tool.hook("execute.before", async (event) => {
       if (event.tool.startsWith("browser_")) return surfen.vorher(event);
       // Der eingebaute Abruf kennt weder die Anmeldung am Proxy noch die Firmen-Zertifikate.

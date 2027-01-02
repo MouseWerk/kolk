@@ -6,7 +6,7 @@ use std::{fs, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStrea
 use windows::{Win32::{Foundation::*, Security::Cryptography::*, System::Com::CoTaskMemFree, System::Threading::*, UI::{Shell::*, WindowsAndMessaging::*}}, core::*};
 
 pub fn known(id: &GUID) -> PathBuf { unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok().map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); PathBuf::from(s) }).unwrap_or_default() } }
-pub fn same(a: &str, b: &str) -> bool { a.trim_end_matches('\\').to_lowercase() == b.trim_end_matches('\\').to_lowercase() }
+pub fn same(a: &str, b: &str) -> bool { let n = |x: &str| x.replace('/', "\\").trim_end_matches('\\').to_lowercase(); n(a) == n(b) }
 pub fn full(p: &Path) -> PathBuf { std::path::absolute(p).unwrap_or_else(|_| p.into()) }
 fn inside(p: &Path, dir: &Path) -> bool { p.to_string_lossy().to_lowercase().starts_with(&(dir.to_string_lossy().to_lowercase() + "\\")) }
 
@@ -27,7 +27,7 @@ impl Root {
     pub fn key(&self) -> String { crate::laden::hex(&Sha256::digest(self.dir.to_string_lossy().to_lowercase().as_bytes()))[..12].to_uppercase() }
     /// Zuletzt benutzte Projekte, das neueste zuerst. ordner.txt stammt aus älteren Versionen und bleibt für "Vorherige Version" erhalten.
     pub fn projects(&self) -> Vec<J> { if let Some(l) = load(&self.p(r"state\projekte.json")) { return l.list("projekte").to_vec(); } let d = read_trim(&self.p(r"state\ordner.txt")); if d.is_empty() { vec![] } else { vec![json!({ "path": d, "used": "" })] } }
-    pub fn used(&self, dir: &str) -> Res<()> { let mut l = vec![json!({ "path": dir, "used": now() })]; l.extend(self.projects().into_iter().filter(|p| !same(p.s("path"), dir)).take(29)); save(&self.p(r"state\projekte.json"), &json!({ "projekte": l }))?; write(&self.p(r"state\ordner.txt"), dir) }
+    pub fn used(&self, dir: &str) -> Res<()> { let dir = &dir.replace('/', "\\"); let mut l = vec![json!({ "path": dir, "used": now() })]; l.extend(self.projects().into_iter().filter(|p| !same(p.s("path"), dir)).take(29)); save(&self.p(r"state\projekte.json"), &json!({ "projekte": l }))?; write(&self.p(r"state\ordner.txt"), dir) }
     pub fn forget(&self, dir: &str) -> Res<()> { let l: Vec<J> = self.projects().into_iter().filter(|p| !same(p.s("path"), dir)).collect(); save(&self.p(r"state\projekte.json"), &json!({ "projekte": l }))?; let f = self.p(r"state\ordner.txt"); if same(&read_trim(&f), dir) { del(&f); } Ok(()) }
     pub fn last_folder(&self) -> Option<String> { self.projects().first().map(|p| p.s("path").to_string()).filter(|d| !d.is_empty() && Path::new(d).is_dir()) }
     /// Kolk Code startet ohne Rückfrage: im letzten Projekt, sonst in Dokumente\Kolk. Wechseln geht jederzeit.
@@ -212,8 +212,17 @@ pub mod agent {
         let exe = app_exe(r).ok_or(Err::Msg("OpenCode Desktop ist nicht installiert.".into()))?; let an = app_running(r); let an = match an { Some(a) if a.i("dienst") != w.i("pid") => { app_stop(r)?; false } a => a.is_some() };
         let (d, src) = (app_dir(r), r.app().join(r"opencode\app")); let (farben, db) = (d.join(r"config\themes"), d.join(r"data\rune-opencode\opencode.sqlite")); fs::create_dir_all(&farben)?; for f in fs::read_dir(src.join("themes"))? { let f = f?; let _ = fs::copy(f.path(), farben.join(f.file_name())); }
         if !db.exists() { fs::create_dir_all(db.parent().unwrap())?; if sql(&db, &fs::read_to_string(src.join("start.sql"))?).is_err() { del(&db); } } // Dann startet die App mit ihren eigenen Vorgaben.
-        let mut e = env(r); for (k, v) in [("RUNE_DIRS_ROOT", d.to_string_lossy().to_string()), ("OPENCODE_CONFIG_DIR", d.join("config").to_string_lossy().into()), ("OPENCODE_SERVER_URL", format!("http://127.0.0.1:{}", w.i("port"))), ("OPENCODE_SERVER_PASSWORD", w.s("password").into())] { e.insert(k.into(), v); }
+        if !an { app_proxy(&d); } let mut e = env(r); for (k, v) in [("RUNE_DIRS_ROOT", d.to_string_lossy().to_string()), ("OPENCODE_BROWSER_PROFILE", d.join(BROWSER).to_string_lossy().into()), ("OPENCODE_CONFIG_DIR", d.join("config").to_string_lossy().into()), ("OPENCODE_SERVER_URL", format!("http://127.0.0.1:{}", w.i("port"))), ("OPENCODE_SERVER_PASSWORD", w.s("password").into())] { e.insert(k.into(), v); }
         unsafe { let _ = AllowSetForegroundWindow(ASFW_ANY); } let p = start(&exe, &[format!("opencode://session/{id}")], Some(&d), true, Some(&e))?; if !an { save(&app_file(r), &json!({ "pid": p.id(), "dienst": w.i("pid") }))?; } Ok(())
+    }
+    /// Der Browser der App kennt von sich aus nur den Proxy aus Windows. Ein eigener aus Kolk kommt in seine Chromium-Einstellungen.
+    const BROWSER: &str = r"state\co.anomaly.opencode\browser-profile";
+    fn app_proxy(d: &Path) {
+        // Ohne festen Ordner hängt das Profil am Programmpfad, und jede neue Version fragt wieder nach allen Anmeldungen.
+        let fest = d.join(BROWSER); if !fest.exists() && let Some(alt) = fest.parent().and_then(|o| fs::read_dir(o).ok()).and_then(|l| l.flatten().map(|e| e.path()).find(|p| p.is_dir() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("browser-profile-") && !n.to_string_lossy().ends_with("-throwaway") && !n.to_string_lossy().ends_with("-downloads")))) { let _ = fs::rename(alt, &fest); }
+        let (f, merk) = (fest.join(r"Default\Preferences"), d.join("proxy.txt")); let (p, aus) = crate::laden::proxy::for_browser(); if p.is_empty() && !merk.exists() { return; }
+        let mut j = load(&f).filter(|j| j.is_object()).unwrap_or(json!({})); if p.is_empty() { j.as_object_mut().unwrap().remove("proxy"); } else { j["proxy"] = json!({ "mode": "fixed_servers", "server": p, "bypass_list": aus }); }
+        let ok = f.parent().is_some_and(|o| fs::create_dir_all(o).is_ok()) && save(&f, &j).is_ok(); if p.is_empty() { if ok { del(&merk); } } else { let _ = write(&merk, &p); } if !ok { log("Der Proxy für den Browser von OpenCode Desktop ließ sich nicht speichern."); }
     }
     /// Wartet, bis der Browser der App mit der Sitzung verbunden ist. Sonst hält das Modell ihn für nicht vorhanden.
     pub fn app_wait(r: &Root, id: &str) {

@@ -1,22 +1,18 @@
 {
   "schema": 1,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "neu": [
     {
-      "titel": "OpenCode Desktop ist dabei",
-      "text": "Aufgaben in Code öffnen sich jetzt in OpenCode Desktop, fertig verbunden mit deinem lokalen Modell. Mit Browser, Vorschau und Terminal."
+      "titel": "Firmen-Proxy in den Einstellungen",
+      "text": "Unter Einstellungen > Programm änderst du den Proxy jederzeit, und Kolk prüft ihn sofort."
     },
     {
-      "titel": "Browser und Vorschau neben dem Chat",
-      "text": "Der Knopf oben rechts zeigt Webseiten, Bilder, PDF, Code und Office-Dateien direkt in Kolk."
+      "titel": "Ein Proxy für alles",
+      "text": "Auch der Browser in OpenCode Desktop nutzt jetzt den Proxy aus Kolk. Anmeldungen in diesem Browser bleiben nach Updates erhalten."
     },
     {
-      "titel": "Code nutzt das Internet",
-      "text": "Kolk Code sucht im Netz, liest Dokumentation und installiert Pakete, auch über den Firmen-Proxy. Vor fremden Seiten fragt es dich."
-    },
-    {
-      "titel": "Das Modell bleibt lokal",
-      "text": "Ohne Internet läuft alles weiter, nur Suche und Webseiten fehlen dann. Abschalten kannst du sie in den Einstellungen."
+      "titel": "Fragen auf Deutsch",
+      "text": "OpenCode Desktop erklärt jede Rückfrage jetzt auf Deutsch: was die KI öffnen, ändern oder ausführen möchte."
     }
   ],
   "repo": "MouseWerk/kolk",
