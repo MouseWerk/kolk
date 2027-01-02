@@ -154,11 +154,13 @@ Keine Admin-Rechte zu brauchen heißt nicht, dass alles erlaubt ist. Manche Firm
 
 Meist musst du nichts einstellen: Der Installer nimmt den Proxy aus Windows, auch bei automatischer Konfiguration (PAC), und meldet sich mit deinem Windows-Konto an.
 
-- **Eigener Proxy:** beim Installieren unter **Modell, Ordner oder Proxy anpassen** eintragen oder später unter **Einstellungen > Programm**, zum Beispiel `proxy.firma.de:8080`. Auch `https://` und `socks5h://` gehen. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
-- **Mit Name und Passwort:** `http://name:passwort@proxy.firma.de:8080`. Gespeichert wird nur die Adresse, nie das Passwort. Sonderzeichen im Passwort musst du als `%40` und so weiter schreiben.
+- **Eigener Proxy:** beim Installieren unter **Modell, Ordner oder Proxy anpassen** eintragen oder später unter **Einstellungen > Programm**, zum Beispiel `proxy.firma.de:8080`. Die Umgebungsvariable `HTTPS_PROXY` wird ebenfalls beachtet.
+- **Arten:** `http://`, `https://` und `socks5://`. Ohne Angabe gilt `http://`. Das ist meist auch für `https`-Seiten richtig, denn `https://` meint hier die Verbindung zum Proxy selbst.
+- **Mit Name und Passwort:** `http://name:passwort@proxy.firma.de:8080`. Gespeichert wird nur die Adresse, nie das Passwort. Nach einem Neustart von Kolk trägst du es wieder ein. Sonderzeichen im Passwort musst du als `%40` und so weiter schreiben.
 - **Geprüftes HTTPS:** Firmen-Zertifikate kommen aus dem Windows-Speicher.
-- Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC. Suche, Webabruf und Befehle wie `npm`, `pip` und `git` nehmen denselben Proxy.
-- Die Browser in Kolk und OpenCode Desktop nehmen ihn ebenfalls, sonst den aus Windows. Mit einem Proxy, der Name und Passwort verlangt, sind diese Browser noch nicht getestet.
+- Chat und Coding-Agent sprechen direkt mit dem Modell auf deinem PC. Suche und Webabruf nehmen den Proxy, Befehle wie `npm`, `pip` und `git` bekommen ihn mitgeteilt. Nicht jedes dieser Werkzeuge kann SOCKS.
+- Die Browser in Kolk und OpenCode Desktop nehmen ihn ebenfalls, sonst den aus Windows. Bei einem Proxy mit Name und Passwort meldet Kolk sie dort selbst an (Verfahren Basic).
+- Dieser PC, Namen ohne Punkt und die Ausnahmen aus Windows laufen ohne Proxy.
 
 ## Befehle und Deinstallation
 
@@ -172,7 +174,7 @@ Ohne Fenster installieren, zum Beispiel für mehrere PCs: `Kolk-Setup.exe /S`, a
 
 Kolk ist in Rust geschrieben, der Code liegt in `programm`, die Oberfläche in `programm/ui/kolk.html`. `python tools/bauen.py` baut die Setup-Datei, mit `--offline` auch die große. Du brauchst dafür Python, [Rust](https://rustup.rs) und die kostenlosen Visual Studio Build Tools. Beim Tag `v<Version>` baut GitHub beide selbst, installiert sie zur Probe und hängt sie ans Release. Die Action **Modelle bereitstellen** legt Modelle in Teilen ab. Von dort lädt auch das normale Setup, wenn Hugging Face und Ollama gesperrt sind.
 
-Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet Downloads über echte Testproxys, `tests/setup.py` eine echte Installation samt Deinstallation. `tests/installer.mjs` und `tests/fenster.mjs` klicken sich durch das echte Fenster, `tests/desktop.mjs` prüft das Zusammenspiel mit OpenCode Desktop.
+Tests: `python tools/bauen.py --tests` baut `fertig/Kolk-Test.exe`. Das prüft die Modellwahl für elf PC-Typen und beide Modellquellen sowie das Zusammensetzen und Prüfen der Dateien. `tests/proxy.py` testet HTTP-, HTTPS- und SOCKS-Proxys mit und ohne Anmeldung, `tests/setup.py` eine echte Installation samt Deinstallation. `tests/installer.mjs` und `tests/fenster.mjs` klicken sich durch das echte Fenster, `tests/desktop.mjs` prüft das Zusammenspiel mit OpenCode Desktop.
 
 Fehler gefunden? [Issue öffnen](https://github.com/MouseWerk/kolk/issues), am besten mit Grafikkarte, RAM und dem Inhalt von `logs\server.log`.
 

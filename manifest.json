@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "version": "1.1.1",
+  "version": "1.1.2",
   "neu": [
     {
-      "titel": "Firmen-Proxy in den Einstellungen",
-      "text": "Unter Einstellungen > Programm änderst du den Proxy jederzeit, und Kolk prüft ihn sofort."
+      "titel": "Jeder Firmen-Proxy",
+      "text": "Kolk kann http://, https:// und socks5://, mit und ohne Anmeldung."
     },
     {
-      "titel": "Ein Proxy für alles",
-      "text": "Auch der Browser in OpenCode Desktop nutzt jetzt den Proxy aus Kolk. Anmeldungen in diesem Browser bleiben nach Updates erhalten."
+      "titel": "Anmeldung auch im Browser",
+      "text": "Bei einem Proxy mit Name und Passwort meldet Kolk auch seinen Browser und den von OpenCode Desktop an."
     },
     {
-      "titel": "Fragen auf Deutsch",
-      "text": "OpenCode Desktop erklärt jede Rückfrage jetzt auf Deutsch: was die KI öffnen, ändern oder ausführen möchte."
+      "titel": "Internes bleibt intern",
+      "text": "Dieser PC, Namen ohne Punkt und die Ausnahmen aus Windows laufen auch mit eigenem Proxy direkt."
     }
   ],
   "repo": "MouseWerk/kolk",

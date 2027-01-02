@@ -9,35 +9,39 @@ use windows::{Win32::{Foundation::*, Networking::WinHttp::*, Storage::FileSystem
 pub mod proxy {
     use super::*;
     pub fn own() -> String { env("HTTPS_PROXY") }
-    pub fn clear() { unsafe { std::env::remove_var("HTTPS_PROXY") } }
+    pub fn clear() { unsafe { for k in ["HTTPS_PROXY", "HTTP_PROXY"] { std::env::remove_var(k); } } }
     fn take(p: PWSTR) -> String { if p.is_null() { return String::new(); } unsafe { let s = p.to_string().unwrap_or_default(); let _ = GlobalFree(Some(HGLOBAL(p.0 as _))); s } }
     /// Aus "http=a:1;https=b:2" oder "a:1" die Angabe für HTTPS.
-    pub fn for_https(list: &str) -> Option<String> {
-        let parts: Vec<&str> = list.split([';', ' ']).filter(|x| !x.is_empty()).collect(); let pick = parts.iter().find_map(|x| x.strip_prefix("https=")).or_else(|| parts.iter().find(|x| !x.contains('=')).copied()).or_else(|| parts.iter().find_map(|x| x.strip_prefix("socks=")).map(|_| ""))?;
+    pub fn for_https(list: &str) -> Option<String> { pick(list, "https=") }
+    pub fn pick(list: &str, art: &str) -> Option<String> {
+        let parts: Vec<&str> = list.split([';', ' ']).filter(|x| !x.is_empty()).collect(); let pick = parts.iter().find_map(|x| x.strip_prefix(art)).or_else(|| parts.iter().find(|x| !x.contains('=')).copied()).or_else(|| parts.iter().find_map(|x| x.strip_prefix("socks=")).map(|_| ""))?;
         if pick.is_empty() { return parts.iter().find_map(|x| x.strip_prefix("socks=")).map(|x| format!("socks5h://{x}")); } Some(if pick.contains("://") { pick.into() } else { format!("http://{pick}") })
     }
     pub fn bypassed(list: &str, host: &str) -> bool { list.split([';', ' ']).any(|p| { let p = p.trim().to_lowercase(); if p == "<local>" { return !host.contains('.'); } let p = p.rsplit("://").next().unwrap_or(""); !p.is_empty() && match p.split_once('*') { None => p == host, Some((a, b)) => host.len() >= a.len() + b.len() && host.starts_with(a) && host.ends_with(b) } }) }
     pub fn windows(url: &str) -> Option<String> {
-        let t = env("TEST_WINDOWS_PROXY"); if !t.is_empty() { return Some(t); } let host = url.split("://").nth(1)?.split(['/', ':']).next()?.to_lowercase();
+        let t = env("TEST_WINDOWS_PROXY"); if !t.is_empty() { return Some(t); } let art = if url.starts_with("http://") { "http=" } else { "https=" }; let host = url.split("://").nth(1)?.split(['/', ':']).next()?.to_lowercase();
         unsafe {
             let mut c = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default(); if WinHttpGetIEProxyConfigForCurrentUser(&mut c).is_err() { c.fAutoDetect = true.into(); } let (pac, list, skip) = (take(c.lpszAutoConfigUrl), take(c.lpszProxy), take(c.lpszProxyBypass));
             if c.fAutoDetect.as_bool() || !pac.is_empty() {
                 let h = WinHttpOpen(w!("Kolk"), WINHTTP_ACCESS_TYPE_NO_PROXY, None, None, 0); if !h.is_null() {
                     let _ = WinHttpSetTimeouts(h, 5000, 5000, 5000, 8000); let wp = HSTRING::from(&pac); let mut found = None;
                     for auto in [false, true] { if (auto && !c.fAutoDetect.as_bool()) || (!auto && pac.is_empty()) { continue; } let mut o = WINHTTP_AUTOPROXY_OPTIONS { fAutoLogonIfChallenged: true.into(), ..Default::default() }; if auto { o.dwFlags = WINHTTP_AUTOPROXY_AUTO_DETECT; o.dwAutoDetectFlags = WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A; } else { o.dwFlags = WINHTTP_AUTOPROXY_CONFIG_URL; o.lpszAutoConfigUrl = PCWSTR(wp.as_ptr()); }
-                        let mut i = WINHTTP_PROXY_INFO::default(); if WinHttpGetProxyForUrl(h, &HSTRING::from(url), &mut o, &mut i).is_ok() { let (p, by) = (take(i.lpszProxy), take(i.lpszProxyBypass)); found = Some(if i.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY && !bypassed(&by, &host) { for_https(&p) } else { None }); break; } }
+                        let mut i = WINHTTP_PROXY_INFO::default(); if WinHttpGetProxyForUrl(h, &HSTRING::from(url), &mut o, &mut i).is_ok() { let (p, by) = (take(i.lpszProxy), take(i.lpszProxyBypass)); found = Some(if i.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY && !bypassed(&by, &host) { pick(&p, art) } else { None }); break; } }
                     let _ = WinHttpCloseHandle(h); if let Some(f) = found { return f; }
                 }
             }
-            if list.is_empty() || bypassed(&skip, &host) { None } else { for_https(&list) }
+            if list.is_empty() || bypassed(&skip, &host) { None } else { pick(&list, art) }
         }
     }
     pub fn args(url: &str) -> Vec<String> {
         let own = Some(own()).filter(|x| !x.is_empty()).unwrap_or_else(|| env("ALL_PROXY")); let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        if !own.is_empty() && direkt(url) { return v(&["--noproxy", "*"]); }
         // Die Adresse liest curl selbst aus der Umgebung. So steht ein Passwort nicht in der Prozessliste.
         if !own.is_empty() { return if own.starts_with("socks") { vec![] } else if own.contains('@') { v(&["--proxy-anyauth"]) } else { v(&["--proxy-anyauth", "--proxy-user", ":"]) }; }
         match windows(url) { None => vec![], Some(p) => v(&["--proxy", &p, "--proxy-anyauth", "--proxy-user", ":"]) }
     }
+    /// Dieser PC, Namen ohne Punkt und die Ausnahmen aus Windows laufen auch bei einem eigenen Proxy direkt.
+    pub fn direkt(url: &str) -> bool { let h = url.split("://").nth(1).unwrap_or("").split(['/', '?', '#']).next().unwrap_or("").to_lowercase(); if h.starts_with("[::1]") { return true; } if h.starts_with('[') { return false; } let h = h.split(':').next().unwrap_or(""); !h.contains('.') || h.ends_with(".localhost") || h.starts_with("127.") || for_tools().1.iter().any(|n| h == n.as_str() || (n.starts_with('.') && h.ends_with(n.as_str()))) }
     /// Proxy-Angaben für Programme, die Kolk Code startet: npm, pip, git und andere lesen sie aus der Umgebung. Der zweite Wert sind Adressen ohne Proxy.
     pub fn for_tools() -> (String, Vec<String>) {
         let own = Some(own()).filter(|x| !x.is_empty()).unwrap_or_else(|| env("ALL_PROXY")); let p = if own.is_empty() { windows("https://registry.npmjs.org/").unwrap_or_default() } else { own }; if p.is_empty() { return (p, vec![]); }
@@ -45,16 +49,17 @@ pub mod proxy {
     }
     /// Aus der Windows-Ausnahmeliste wird die Schreibweise von NO_PROXY: "*.firma.de" heißt dort ".firma.de".
     pub fn no_proxy(list: &str) -> Vec<String> { list.split([';', ' ']).map(|p| p.trim().rsplit("://").next().unwrap_or("").trim_start_matches('*').to_lowercase()).filter(|p| !p.is_empty() && !p.contains(['*', '<', ','])).collect() }
-    /// Der eigene Proxy in der Schreibweise von Chromium, ohne Name und Passwort. Leer heißt: wie in Windows eingestellt. Dazu die Ausnahmen.
+    /// Der eigene Proxy in der Schreibweise von Chromium, ohne Name und Passwort. Mit Anmeldung ist es der Vermittler von Kolk. Leer heißt: wie in Windows eingestellt. Dazu die Ausnahmen.
     pub fn for_browser() -> (String, String) {
-        let p = own(); let p = match p.split_once("://") { Some((a, r)) => format!("{}://{}", if a.starts_with("socks") { "socks5" } else { a }, r.rsplit('@').next().unwrap_or(r)), None => p.rsplit('@').next().unwrap_or("").to_string() };
+        let mut p = own(); if p.contains('@') && !p.starts_with("socks4") && let Some(n) = crate::vermittler::port(None) { p = format!("http://127.0.0.1:{n}"); } let p = match p.split_once("://") { Some((a, r)) => format!("{}://{}", if a.starts_with("socks4") { "socks4" } else if a.starts_with("socks") { "socks5" } else { a }, r.rsplit('@').next().unwrap_or(r)), None => p.rsplit('@').next().unwrap_or("").to_string() };
         let p = p.trim_end_matches('/').to_string(); if p.is_empty() || p.contains([' ', '"']) { return Default::default(); } let mut aus = vec!["<local>".to_string()]; aus.extend(for_tools().1.into_iter().filter(|x| !x.contains([' ', '"', ';']))); (p, aus.join(";"))
     }
     pub fn hide(s: &str) -> String { match s.split_once("://") { Some((a, b)) => { let end = b.find('/').unwrap_or(b.len()); match b[..end].rfind('@') { Some(i) => format!("{a}://{}", &b[i + 1..]), None => s.into() } } None => s.into() } }
     pub fn set(text: &str) -> Res<()> {
-        let t = text.trim(); if t.is_empty() { return Ok(()); } let t = if t.contains("://") { t.to_string() } else { format!("http://{t}") }; let (scheme, rest) = t.split_once("://").unwrap(); let host = rest.trim_end_matches('/').rsplit('@').next().unwrap_or(""); let port = if host.ends_with(']') { None } else { host.rsplit_once(':').map(|x| x.1) };
+        let t = text.trim(); let beide = |t: &str| unsafe { std::env::set_var("HTTPS_PROXY", t); std::env::set_var("HTTP_PROXY", t); }; if t.is_empty() { if !own().is_empty() && env("HTTP_PROXY").is_empty() { beide(&own()); } return Ok(()); } let t = if t.contains("://") { t.to_string() } else { format!("http://{t}") }; let (scheme, rest) = t.split_once("://").unwrap(); let host = rest.trim_end_matches('/').rsplit('@').next().unwrap_or(""); let port = if host.ends_with(']') { None } else { host.rsplit_once(':').map(|x| x.1) };
         if t.contains(char::is_whitespace) || t.contains('"') || host.is_empty() || host.starts_with(':') || host.contains('/') || port.is_some_and(|p| p.parse::<u16>().is_err()) || !["http", "https", "socks4", "socks4a", "socks5", "socks5h"].contains(&scheme.to_lowercase().as_str()) { return fail("Der Proxy muss so aussehen: proxy.firma.de:8080"); }
-        unsafe { std::env::set_var("HTTPS_PROXY", t.trim_end_matches('/')) }; Ok(())
+        // Ohne Port nähme curl bei http 1080, Browser aber 80.
+        let (kl, t) = (scheme.to_lowercase(), t.trim_end_matches('/')); let t = format!("{kl}{}{}", &t[scheme.len()..], if port.is_some() { "" } else if kl == "http" { ":80" } else if kl == "https" { ":443" } else { ":1080" }); beide(&t); Ok(())
     }
     /// Ändert den Proxy im laufenden Programm. Leer heißt wieder: wie in Windows. Bei einem Fehler bleibt der alte.
     pub fn change(root: &Path, text: &str) -> Res<()> { let alt = own(); clear(); if let Err(e) = set(text) { let _ = set(&alt); return Err(e); } if own().is_empty() { del(&root.join(r"state\proxy.txt")); } else { save(root); } Ok(()) }
@@ -65,6 +70,7 @@ pub mod proxy {
 
 pub fn hint(code: i32, detail: &str) -> String {
     if detail.split(|c: char| !c.is_ascii_digit()).any(|x| x == "407") { return "Der Firmen-Proxy verlangt eine Anmeldung und lehnt das Windows-Konto ab. Trage ihn im Feld „Proxy“ so ein: http://name:passwort@proxy.firma.de:8080".into(); }
+    if [35, 60].contains(&code) && proxy::own().starts_with("https://") { return "Der Proxy lehnt die gesicherte Verbindung ab. Viele Firmen-Proxys werden mit http:// eingetragen, auch für https-Seiten. Ist https:// richtig, muss sein Zertifikat in Windows installiert sein.".into(); }
     match code { 5 => "Der eingetragene Proxy wurde nicht gefunden.", 6 => "Die Adresse wurde nicht gefunden. Kein Internet, gesperrt, oder es fehlt ein Proxy.", 7 => "Keine Verbindung zum Server oder Proxy.", 28 => "Zeitüberschreitung. Gesperrt, oder es fehlt ein Proxy.", 35 | 60 => "Die gesicherte Verbindung wurde abgelehnt. Prüft die Firma HTTPS, muss ihr Zertifikat in Windows installiert sein.", _ => detail.trim() }.into()
 }
 fn len(p: &Path) -> u64 { fs::metadata(p).map(|m| m.len()).unwrap_or(0) }

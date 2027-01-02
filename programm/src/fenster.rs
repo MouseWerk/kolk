@@ -321,7 +321,7 @@ fn office() -> &'static str { std::str::from_utf8(crate::FILES.iter().find(|f| f
 /// Lädt einen Tab neu. Die Vorschau einer Datei entsteht dabei neu.
 fn frisch(t: &mut Tab, eigene: &Path) { if let Some(p) = &t.datei { t.zeit = ansicht::zeit(p); if !ansicht::direkt(p) { let _ = write(&eigene.join(format!("{}.html", t.id)), &ansicht::seite(p, office())); } } if let Some(v) = &t.view { let _ = v.reload(); } }
 fn im_ordner(p: &Path) { use std::os::windows::process::CommandExt; if p.exists() { let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.to_string_lossy())).spawn(); } }
-/// Der Browser nutzt den Proxy aus Windows. Ein in Kolk eingetragener Proxy geht vor, ein Kennwort darin fragt der Browser selbst ab.
+/// Der Browser nutzt den Proxy aus Windows. Ein in Kolk eingetragener Proxy geht vor, bei Name und Passwort hilft der Vermittler.
 fn netz_args() -> String { let (p, aus) = proxy::for_browser(); format!("--disable-features=msWebOOUI,msPdfOOUI{}", if p.is_empty() { String::new() } else { format!(" --proxy-server={p} --proxy-bypass-list={aus}") }) }
 fn rechteck(x: f64, y: f64, w: f64, h: f64) -> Rect { Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(w.max(1.0), h.max(1.0)).into() } }
 /// Schriftgröße und Stärke des Lichtscheins aus den Einstellungen.

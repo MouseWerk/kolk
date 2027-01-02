@@ -6,4 +6,5 @@ pub mod kern;
 pub mod laden;
 pub mod ansicht;
 pub mod netz;
+pub mod vermittler;
 include!(concat!(env!("OUT_DIR"), "/dateien.rs"));
